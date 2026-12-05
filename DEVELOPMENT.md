@@ -55,4 +55,4 @@ F1 將 Task 2 入口與 PA 狀態存入可選的 `metadata.task2Hierarchy`。例
 
 ## 整合方式
 
-底座 PR 合併後，六人從最新 `main` 開各自的分支並提獨立 PR，先用 fixtures 與 mock 驗證模組。O2 協調接線，F1/F2 確認驗證與存讀，F3/O3 確認 Accept/Reject，O1 驗證邊界與選取。需要修改共用契約時，先在 PR 與受影響分支一起確認。整合版執行 `npm run build`、`npm test`，並依老師 §16 在瀏覽器驗收。
+底座提交至 `main` 後，六人從最新 `main` 開各自的分支並提獨立 PR，先用 fixtures 與 mock 驗證模組。O2 協調接線，F1/F2 確認驗證與存讀，F3/O3 確認 Accept/Reject，O1 驗證邊界與選取。需要修改共用契約時，先在 PR 與受影響分支一起確認。整合版執行 `npm run build`、`npm test`，並依老師 §16 在瀏覽器驗收。
