@@ -1,0 +1,51 @@
+F3 Membership & Transactions
+
+Scope
+Only src/editor/membershipSession.ts, tests/editor/membershipSession.test.ts,
+and this F3 handoff document are part of this contribution.
+Reference baseline: 32cb9edc4a58ff5aff09926d1228b1a2b9414629.
+Teacher starting repository: https://github.com/ATOMIC-138/AI-Dynamic-State-Machine-Diagrams---GROUP-M
+Team repository: https://github.com/yyyunx/hierarchical-state-machine-diagrams
+
+O3 integration
+import { createMembershipSessionApi } from './membershipSession';
+const sessions = createMembershipSessionApi(f1ModelApi, f2ValidationApi);
+Use begin(doc, regionId), then retain the returned session in UI state.
+After every successful toggle(doc, session, stateId), replace the session and
+call eligibility(doc, nextSession). Map removable/addable/fixed to three colors;
+unavailable uses normal rendering. Keep the formal document and frame unchanged.
+Display session.diagnostics[].message, including the disconnected proposal case.
+
+accept(doc, session) revalidates, then calls F1 update and returns HierarchyChange.
+O3 must save result.value.doc via the existing O2 save route before applying the
+new document and clearing session. A failed validation, F1 update or external save
+must leave the current session active. Accept itself never clears a session.
+F1 update owns geometry, membership, entry, boundary connections and PA pending.
+F1 must honor its contract: no mutation on failure. Only verified external PA
+synchronization may set synchronized; F3 never sets it.
+reject(session) returns null. Assign that to UI state and clear highlights; no
+formal document or PA change needs undoing because proposals never modified it.
+Load/reopen clears session. Any other document identity makes the session stale.
+Documents are immutable snapshots under the shared contract; in-place mutations
+are unsupported. Do not reconstruct an equivalent document between clicks.
+
+Validation ownership
+F2 receives {regionId, parentId} and every proposed membership. F3 first preserves
+the current entry; when needed it asks F2 to infer a unique legal replacement.
+Only a root removal explicitly diagnosed DISCONNECTED may remain an invalid
+clickable proposal. Accept always rejects it unless F2 subsequently validates it.
+Other illegal toggles return a diagnostic without changing the session.
+The final member cannot be removed when F2 rejects the empty region.
+F3 does not implement graph validation or modify F1/F2/O1/O2/O3 files.
+
+Validation evidence
+npm test: 11 files, 93 tests passed (8 new F3 tests).
+npm run build: TypeScript check and Vite production build passed.
+Tests use independent small F1/F2 doubles because those implementations are not
+present on the baseline main branch. Full browser integration and real F1/F2
+validation remain the team's integration work; no browser acceptance is claimed.
+
+Collaboration tooling
+Repository group-collaboration instructions were inspected. groupctl is not
+installed in this environment. No collaboration events, reviews, human approvals,
+or canonical FINAL records were fabricated. This is an isolated F3 proposal.
