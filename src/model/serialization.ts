@@ -6,6 +6,7 @@ import type {
   StateNode,
   TransitionEdge,
 } from '../types/graph';
+import { assertHierarchyMetadata } from './hierarchyMetadata';
 
 const DEFAULT_NODE_WIDTH = 120;
 const DEFAULT_NODE_HEIGHT = 50;
@@ -217,7 +218,7 @@ export function importExternalGraph(
     };
   });
 
-  return {
+  const doc: StateMachineDocument = {
     schemaVersion: '1.0',
     layoutApplied: false,
     nodes,
@@ -225,6 +226,8 @@ export function importExternalGraph(
     regions,
     metadata: isRecord(parsed.metadata) ? { ...parsed.metadata } : undefined,
   };
+  assertHierarchyMetadata(doc);
+  return doc;
 }
 
 /**
@@ -232,6 +235,7 @@ export function importExternalGraph(
  * sizes, manual waypoints, region hierarchy, collapsed states, and user-created elements).
  */
 export function exportDocument(doc: StateMachineDocument): string {
+  assertHierarchyMetadata(doc);
   const payload: StateMachineDocument = {
     schemaVersion: '1.0',
     layoutApplied: true,
@@ -400,7 +404,7 @@ export function loadSavedDocument(rawJson: string | unknown): StateMachineDocume
     };
   });
 
-  return {
+  const doc: StateMachineDocument = {
     schemaVersion: '1.0',
     layoutApplied: true,
     nodes,
@@ -408,4 +412,6 @@ export function loadSavedDocument(rawJson: string | unknown): StateMachineDocume
     regions,
     metadata: isRecord(parsed.metadata) ? { ...parsed.metadata } : undefined,
   };
+  assertHierarchyMetadata(doc);
+  return doc;
 }
