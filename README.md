@@ -1,10 +1,23 @@
-# State Machine Diagram Layout Editor — Group M
+# Hierarchical State Machine Diagrams — Groups F & O
 
-一套以 **TypeScript + React + 原生 SVG** 實作的 **狀態機圖智慧自動排版與互動式編輯系統**。系統採用 `Underlying Graph` 與 `Visible Graph` 分離架構，結合 Sugiyama 分層排版、A* 網格繞障、巢狀區域收合／展開、JSON 原樣存讀還原與即時量化指標對比面板。
+本專案是 **F&O Combined Task 2 — Creating and Modifying Hierarchical States**。以 Group M 的 TypeScript、React 與 SVG 狀態機編輯器為基礎，目標是在圖上建立及修改 Submachine，保存入口、成員與父子關係，並提供跨界 Transition 資訊供 Process Algebra（PA）整合。原有編輯器以 `Underlying Graph` 保存正式資料，再投影為 `Visible Graph` 供畫布顯示。
+
+## F&O 分工與整合進度
+
+| 分工 | 模組責任 | `main` 進度 |
+| :--- | :--- | :--- |
+| F1 | Hierarchy Model & Storage，階層建立、直接成員歸屬、父子關係、跨界 Transition 與 JSON 存讀 | 已合併模型與存讀 API |
+| F2 | Maximal Region & Validation，最大合法區域、入口驗證與 PA 匯出 | 待整合 |
+| F3 | Membership & Transactions，成員提案、資格狀態與 Accept／Reject | 已合併 session API |
+| O1 | Boundary Rendering & Selection，階層框繪製與邊界選取 | 待整合 |
+| O2 | Creation UI & Integration，建立選單、存讀接線與整合驗收 | 待整合 |
+| O3 | Modification UI & Interaction，修改模式、成員提示與 Accept／Reject 介面 | 待整合 |
+
+共用 Hierarchy Schema、API Contract 與測試 fixtures 已合併。F1 與 F3 目前提供程式介面，Task 2 的畫布建立、成員修改及完整瀏覽器流程待 F2 與 O 組接線。分支、檔案責任及測試方式見 [DEVELOPMENT.md](DEVELOPMENT.md)。
 
 ---
 
-## 核心功能
+## Group M 既有功能
 
 - **智慧自動排版（Sugiyama 分層引擎）**：自動處理有向循環與回頭邊（Cycle Removal）、長邊虛擬節點插入、Barycenter + 相鄰交換交叉最佳化（Crossing Reduction）、A* 網格繞障與平行／回頭邊分道，並支援由下而上的巢狀區域（Nested Regions）遞迴排版與路由後防退步保護。
 - **互動式圖形編輯與階層區域**：
@@ -27,11 +40,11 @@
 
 ```bash
 # 1. 複製儲存庫
-git clone https://github.com/ATOMIC-138/AI-Dynamic-State-Machine-Diagrams---GROUP-M.git
-cd AI-Dynamic-State-Machine-Diagrams---GROUP-M
+git clone https://github.com/yyyunx/hierarchical-state-machine-diagrams.git
+cd hierarchical-state-machine-diagrams
 
 # 2. 安裝相依套件
-npm install
+npm ci
 
 # 3. 啟動本機開發伺服器（預設 http://localhost:5173）
 npm run dev
@@ -43,13 +56,13 @@ npm run dev
 | :--- | :--- |
 | `npm run dev` | 啟動 Vite 開發伺服器並開啟互動編輯器 |
 | `npm run typecheck` | 執行 TypeScript 型別檢查（`tsc --noEmit`） |
-| `npm test` | 執行全部 Vitest 單元與整合測試（84 項測試） |
+| `npm test` | 執行全部 Vitest 單元與整合測試 |
 | `npm run test:watch` | 以監看模式執行測試 |
 | `npm run build` | 執行型別檢查並建置正式環境靜態檔案至 `dist/` |
 
 ---
 
-## 使用教學
+## 現有編輯器操作
 
 ### 1. 工具列操作
 
@@ -130,6 +143,8 @@ npm run dev
 
 透過 `Save JSON` 匯出的檔案包含 `"schemaVersion": "1.0"` 與 `"layoutApplied": true`，完整保存 `nodes`（含 `x, y, width, height, regionId`）、`edges`（含 `waypoints`）、`regions`（含 `x, y, width, height, collapsed, collapsedPosition, collapsedRadius`）與 `metadata`。重新載入時系統看到 `layoutApplied: true` 即直接還原，不執行自動排版。
 
+F1 透過選填的 `metadata.task2Hierarchy` 保存各 Region 的入口（`entryByRegionId`）及 PA 同步狀態（`paStatus`）。成功變更階層後，F1 將狀態標記為 `pending`。舊版存檔可省略此欄位。
+
 ---
 
 ## 內建示範範例與驗證數據
@@ -158,14 +173,17 @@ npm run dev
 │   ├── editor/                # 原生 SVG 畫布、互動狀態機、幾何計算、讀檔競態保護
 │   ├── ui/                    # Toolbar 工具列與 MetricsPanel 量化對比面板
 │   └── App.tsx                # 應用程式主入口
-└── tests/                     # Model、Layout、Metrics、Editor 與端對端整合測試（84 項）
+└── tests/                     # Model、Layout、Metrics、Editor 與整合測試
 ```
 
 ---
 
-## 團隊分工與系統邊界
+## Group M 原始貢獻與現有系統限制
 
-### 團隊分工（Group M）
+### Group M 原始作者
+
+本專案沿用 [Group M Upstream Repository](https://github.com/ATOMIC-138/AI-Dynamic-State-Machine-Diagrams---GROUP-M) 的程式與 Git 歷史。
+
 - **P01 Arthur**：資料模型（`src/types/`, `src/model/`）、獨立指標評估（`src/metrics/`）、測試圖集（`fixtures/`）與整合驗證
 - **P02 Bin**：自動排版與路由引擎（`src/layout/`）
 - **P03 Itaer**：互動式 SVG 編輯器與介面（`src/editor/`, `src/ui/`, `src/App.tsx`）
