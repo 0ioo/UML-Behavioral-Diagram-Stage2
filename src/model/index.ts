@@ -19,3 +19,4 @@ export {
   importExternalGraph,
   loadSavedDocument,
 } from './serialization';
+export { createHierarchyModel } from './hierarchy';

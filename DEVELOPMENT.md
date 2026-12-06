@@ -36,6 +36,8 @@ F1 將 Task 2 入口與 PA 狀態存入可選的 `metadata.task2Hierarchy`。例
 | O2 `feature/hierarchy-menu` | `useDiagramInteraction.ts`、`App.tsx` 的既有選單與存讀入口。呼叫 F1 建立，保留 Collapse/Expand，協調 O1/O3 接線與整合 PR。 |
 | O3 `feature/modification-ui` | `src/editor/useHierarchyModification.ts` 負責 F3 與 UI 接線，提供 active Region ID 和 eligibility 給 O1 畫布，並提供下列共用選單項目。 |
 
+F1 的入口為 `src/model` 的 `createHierarchyModel({ maximalRegion, validate })`。F2 提供這兩個方法，O2 與 F3 共用回傳的 `HierarchyModelApi`。測試可傳入 mock。一般 JSON Save／Load 也會檢查 Task 2 metadata，既有未帶 metadata 的存檔照原流程開啟。
+
 - **建立與驗證**　Rooted 的 parent 為 State 的直接 Region。Enclosing 以目標原 parent 為上限、沿用入口、要求包含整個目標，並將目標移到新 Region 下。Nested 初始與目標同入口、同成員，位於目標的下一層。F1 更新受影響的直接歸屬與框位置。移除 Region 時將直接成員和子 Region 提升到原 parent，保留 State 與 Transition。F2 允許單一成員、多條邊進入同一入口及多出口，檢查可達性、側入口、父限制、交疊與完整子 Region。保守結果帶 `COMPLEX_REGION` 診斷。驗證回傳入口候選，提案入口為 `null` 時可採用唯一合法候選。
 - **修改與存讀**　F3 在每次 toggle 後重算 eligibility，優先保留原提案入口，必要時採用合法新入口。分支根移除可保留不連通提案及診斷，Accept 必須拒絕該提案。Accept 僅接受仍以同一份正式文件為基礎的 session，重驗後交付新文件給 UI。O3 透過 O2 的既有 Save 路徑匯出該份新文件，成功才套用並清除 session。失敗保留提案；Reject 清除 session。提案期間 O1 的框保留正式幾何，只改顏色，Accept 後使用已提交幾何。載入新圖時 UI 清除舊 session。
 - **共用選單**　O2 管理原有選單掛載點及 target（State ID 或 Region ID）和按鈕的 disabled 狀態。一般 State 顯示 Create Submachine Rooted Here。Region 顯示 Create Enclosing Submachine、Create Nested Submachine 及 Modify Submachine。正在編輯的 Region 顯示停用的 Modify Submachine 及啟用的 Accept Update、Reject Update。其餘會改動正式文件的操作暫停至 session 結束。O3 提供修改選單的動作。O1 的透明邊框 hit region 須保留內部 State 點擊。
