@@ -139,10 +139,14 @@ button:disabled {
   cursor: crosshair;
 }
 
-.region rect {
+.region-outline {
   fill: rgba(99, 102, 241, 0.05);
   stroke: #6366f1;
   stroke-width: 1.5;
+}
+
+.region-outline-active {
+  stroke: #c2410c;
 }
 
 .region text {
