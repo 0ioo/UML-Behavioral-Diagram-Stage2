@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { backend } from './editor/backend';
+import { createHierarchyModel, regionValidation } from './model';
 import { DiagramCanvas } from './editor/DiagramCanvas';
 import { openPreset, presets } from './editor/presets';
 import {
@@ -16,14 +17,14 @@ import { Toolbar } from './ui/Toolbar';
 
 const SAVE_FILE_NAME = 'state-machine-layout.json';
 
+const hierarchyModel = createHierarchyModel(regionValidation);
+
 export function App() {
   const [doc, setDoc] = useState<StateMachineDocument | null>(null);
   const [comparison, setComparison] = useState<LayoutComparison | null>(null);
   const [status, setStatus] = useState({ text: '載入範例或匯入 JSON 開始。', isError: false });
   const notify = useCallback((text: string) => setStatus({ text, isError: false }), []);
-  // F2 is not merged into main yet. O2 never invents a validation result.
-  // Integration owner: inject createHierarchyModel(realF2ValidationApi) here once F2 lands.
-  const editor = useDiagramInteraction(doc, setDoc, notify);
+  const editor = useDiagramInteraction(doc, setDoc, notify, hierarchyModel);
   const lastMetrics = useRef<LayoutMetrics | null>(null);
   // Defer O(E^2) metric recomputation while actively dragging so large graphs stay responsive.
   const metrics = useMemo(() => {
