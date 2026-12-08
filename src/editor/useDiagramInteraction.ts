@@ -4,6 +4,8 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Point, StateMachineDocument, VisibleGraph } from '../types/graph';
+import type { HierarchyModelApi, CreateHierarchyRequest } from '../types/hierarchy';
+import { createHierarchyFromMenu } from './hierarchyCreation';
 import { backend } from './backend';
 import type { CanvasHandlers } from './DiagramCanvas';
 import { createState, createTransition, dragNode, insertAt, removeAt, replaceAt } from './editorActions';
@@ -21,12 +23,18 @@ export type Mode = 'select' | 'add-state' | 'add-transition';
 
 export type Selection = { type: 'node'; id: string } | { type: 'edge'; id: string; waypoint: number | null };
 
-export interface ContextMenu {
-  /** Canvas-relative screen position. */
-  x: number;
-  y: number;
-  regionId: string;
-  collapse: boolean;
+export type ContextMenu =
+  | { x: number; y: number; target: 'state'; stateId: string }
+  | { x: number; y: number; target: 'region'; regionId: string; collapse: boolean };
+
+export type MenuAction = 'rooted' | 'enclosing' | 'nested' | 'modify' | 'accept' | 'reject' | 'collapse' | 'expand';
+
+export interface HierarchyModificationMenu {
+  activeRegionId: string | null;
+  begin(regionId: string): void;
+  toggle(stateId: string): void;
+  accept(): void;
+  reject(): void;
 }
 
 // `start` is in client coordinates. Edits are applied to the document captured
@@ -45,6 +53,8 @@ export function useDiagramInteraction(
   doc: StateMachineDocument | null,
   setDoc: (doc: StateMachineDocument) => void,
   notify: (message: string) => void,
+  hierarchyModel: Pick<HierarchyModelApi, 'create'> | null = null,
+  modification?: HierarchyModificationMenu,
 ) {
   const svgRef = useRef<SVGSVGElement>(null);
   const drag = useRef<Drag | null>(null);
@@ -56,6 +66,8 @@ export function useDiagramInteraction(
   const [selection, setSelection] = useState<Selection | null>(null);
   const [menu, setMenu] = useState<ContextMenu | null>(null);
   const graph = useMemo(() => (doc ? backend.projectVisibleGraph(doc) : EMPTY_GRAPH), [doc]);
+  const activeRegionId = modification?.activeRegionId ?? null;
+  const isModifying = activeRegionId !== null;
 
   const setMode = useCallback((next: Mode) => {
     setModeState(next);
@@ -80,11 +92,11 @@ export function useDiagramInteraction(
   const deleteWaypoint = useCallback(
     (edgeId: string, index: number) => {
       const drawn = drawEdges(graph).find((item) => item.edge.id === edgeId);
-      if (!doc || !drawn || drawn.edge.isRedirected) return;
+      if (isModifying || !doc || !drawn || drawn.edge.isRedirected) return;
       setDoc(backend.updateEdgeWaypoints(doc, edgeId, removeAt(drawn.waypoints, index)));
       setSelection({ type: 'edge', id: edgeId, waypoint: null });
     },
-    [doc, graph, setDoc],
+    [doc, graph, isModifying, setDoc],
   );
 
   // Drags are tracked on window so they continue outside the canvas. (Pointer
@@ -193,7 +205,7 @@ export function useDiagramInteraction(
     onBackgroundPointerDown(event) {
       if (event.button !== 0) return;
       setMenu(null);
-      if (mode === 'add-state' && doc) {
+      if (!isModifying && mode === 'add-state' && doc) {
         const created = createState(doc, screenToWorld(viewport, canvasPoint(event)));
         setDoc(created.doc);
         setSelection({ type: 'node', id: created.id });
@@ -212,13 +224,16 @@ export function useDiagramInteraction(
     onRegionContextMenu(event, regionId) {
       event.preventDefault();
       event.stopPropagation();
-      setMenu({ ...canvasPoint(event), regionId, collapse: true });
+      setMenu(isModifying && regionId !== activeRegionId
+        ? null
+        : { ...canvasPoint(event), target: 'region', regionId, collapse: true });
     },
 
     onNodePointerDown(event, node) {
       if (event.button !== 0 || !doc) return;
       event.stopPropagation();
       setMenu(null);
+      if (isModifying) return;
       if (mode === 'add-state') return;
       if (mode === 'add-transition') {
         if (node.kind === 'collapsed-region') {
@@ -246,19 +261,29 @@ export function useDiagramInteraction(
             };
     },
 
+    onStateClick(event, stateId) {
+      if (!isModifying) return;
+      event.stopPropagation();
+      modification?.toggle(stateId);
+    },
+
     onNodeContextMenu(event, node) {
       event.preventDefault();
       event.stopPropagation();
+      if (isModifying) {
+        setMenu(null);
+        return;
+      }
       setMenu(
         node.kind === 'collapsed-region'
-          ? { ...canvasPoint(event), regionId: node.sourceRegionId ?? node.id, collapse: false }
-          : null,
+          ? { ...canvasPoint(event), target: 'region', regionId: node.sourceRegionId ?? node.id, collapse: false }
+          : { ...canvasPoint(event), target: 'state', stateId: node.id },
       );
     },
 
     onEdgePointerDown(event, edge) {
       // In the "add" modes the click falls through to the canvas.
-      if (event.button !== 0 || mode !== 'select') return;
+      if (isModifying || event.button !== 0 || mode !== 'select') return;
       event.stopPropagation();
       setMenu(null);
       setSelection({ type: 'edge', id: edge.id, waypoint: null });
@@ -269,7 +294,7 @@ export function useDiagramInteraction(
       event.stopPropagation();
       const drawn = drawEdges(graph).find((item) => item.edge.id === edge.id);
       // Editing a redirected edge would overwrite the path Expand has to restore.
-      if (!doc || !drawn || mode !== 'select' || edge.isRedirected) return;
+      if (isModifying || !doc || !drawn || mode !== 'select' || edge.isRedirected) return;
       const point = screenToWorld(viewport, canvasPoint(event));
       const index = nearestSegmentIndex(drawn.points, point);
       setDoc(backend.updateEdgeWaypoints(doc, edge.id, insertAt(drawn.waypoints, index, point)));
@@ -277,7 +302,7 @@ export function useDiagramInteraction(
     },
 
     onWaypointPointerDown(event, edge, waypoints, index) {
-      if (event.button !== 0 || !doc) return;
+      if (isModifying || event.button !== 0 || !doc) return;
       event.stopPropagation();
       setMenu(null);
       setSelection({ type: 'edge', id: edge.id, waypoint: index });
@@ -291,11 +316,49 @@ export function useDiagramInteraction(
     },
   };
 
-  const runMenuAction = () => {
+  const runMenuAction = (action: MenuAction) => {
     if (!doc || !menu) return;
-    setDoc(backend.toggleRegionCollapse(doc, menu.regionId, menu.collapse));
+    const current = menu;
+    setMenu(null);
+    if (isModifying) {
+      if (current.target !== 'region' || current.regionId !== activeRegionId) return;
+      if (action === 'accept') modification?.accept();
+      if (action === 'reject') modification?.reject();
+      return;
+    }
+    if (action === 'modify' && current.target === 'region') {
+      if (!current.collapse) return;
+      if (!modification) {
+        notify('Modify Submachine will be connected by O3.');
+        return;
+      }
+      reset();
+      modification.begin(current.regionId);
+      return;
+    }
+    if ((action === 'collapse' || action === 'expand') && current.target === 'region') {
+      setDoc(backend.toggleRegionCollapse(doc, current.regionId, action === 'collapse'));
+      setSelection(null);
+      return;
+    }
+    let request: CreateHierarchyRequest;
+    if (action === 'rooted' && current.target === 'state') {
+      request = { kind: 'rooted', stateId: current.stateId };
+    } else if ((action === 'enclosing' || action === 'nested') && current.target === 'region') {
+      request = { kind: action, regionId: current.regionId };
+    } else {
+      return;
+    }
+    const result = createHierarchyFromMenu(doc, request, hierarchyModel);
+    if (!result.ok) {
+      notify(`Cannot create submachine [${result.error.code}]: ${result.error.message}`);
+      return;
+    }
+    setDoc(result.value.doc);
     setSelection(null);
-    setMode('select');
+    notify(`Created submachine ${result.value.regionId}.${result.diagnostics?.length
+      ? ` ${result.diagnostics.map(item => item.message).join('; ')}`
+      : ''}`);
   };
 
   return {

@@ -1,6 +1,7 @@
 /** SVG rendering of a VisibleGraph. Stateless: all behaviour comes in through `handlers`. */
 import type { MouseEvent, PointerEvent, Ref } from 'react';
 import type { Point, VisibleEdge, VisibleGraph, VisibleNode, VisibleRegion } from '../types/graph';
+import type { RegionId, StateEligibility, StateId } from '../types/hierarchy';
 import { boxCenter, drawEdges, polylinePath, type Viewport } from './geometry';
 import type { Mode, Selection } from './useDiagramInteraction';
 
@@ -9,6 +10,7 @@ export interface CanvasHandlers {
   onBackgroundContextMenu(event: MouseEvent): void;
   onRegionContextMenu(event: MouseEvent, regionId: string): void;
   onNodePointerDown(event: PointerEvent, node: VisibleNode): void;
+  onStateClick?(event: MouseEvent, stateId: StateId): void;
   onNodeContextMenu(event: MouseEvent, node: VisibleNode): void;
   onEdgePointerDown(event: PointerEvent, edge: VisibleEdge): void;
   onEdgeDoubleClick(event: MouseEvent, edge: VisibleEdge): void;
@@ -22,8 +24,11 @@ export interface DiagramCanvasProps {
   selection: Selection | null;
   mode: Mode;
   pendingSource: string | null;
+  /** Provisional O3 contract. Null or omitted means no active modification. */
+  activeRegionId?: RegionId | null;
   handlers: CanvasHandlers;
   svgRef?: Ref<SVGSVGElement>;
+  eligibility?: ReadonlyMap<StateId, StateEligibility> | null;
 }
 
 const classes = (...names: (string | false | undefined)[]) => names.filter(Boolean).join(' ');
@@ -62,8 +67,10 @@ export function DiagramCanvas({
   selection,
   mode,
   pendingSource,
+  activeRegionId,
   handlers,
   svgRef,
+  eligibility,
 }: DiagramCanvasProps) {
   const edges = drawEdges(graph);
   const selectedEdge = selection?.type === 'edge' ? edges.find((item) => item.edge.id === selection.id) : undefined;
@@ -81,26 +88,38 @@ export function DiagramCanvas({
         <ArrowHead id="arrow-selected" />
       </defs>
       <g transform={`translate(${viewport.x} ${viewport.y}) scale(${viewport.scale})`}>
-        {outermostFirst(graph.regions).map((region) => (
-          <g
-            key={region.id}
-            className="region"
-            data-region-id={region.id}
-            onContextMenu={(event) => handlers.onRegionContextMenu(event, region.id)}
-          >
-            <rect
-              x={region.x}
-              y={region.y}
-              width={region.width}
-              height={region.height}
-              rx={10}
-              strokeDasharray="6 4"
-            />
-            <text x={region.x + 10} y={region.y + 18}>
-              {region.label ?? region.id}
-            </text>
-          </g>
-        ))}
+        {outermostFirst(graph.regions).map((region) => {
+          const { x, y, width, height } = region;
+          const outline = { x, y, width, height, rx: 10 };
+          return (
+            <g
+              key={region.id}
+              className="region"
+              data-region-id={region.id}
+              onContextMenu={(event) => handlers.onRegionContextMenu(event, region.id)}
+            >
+              <rect
+                {...outline}
+                className={classes('region-outline', region.id === activeRegionId && 'region-outline-active')}
+                pointerEvents="none"
+                strokeDasharray="0 5"
+                strokeLinecap="round"
+              />
+              <rect
+                {...outline}
+                className="region-hit"
+                fill="none"
+                stroke="transparent"
+                strokeWidth={10}
+                pointerEvents="stroke"
+                aria-hidden="true"
+              />
+              <text x={x + 10} y={y + 18}>
+                {region.label ?? region.id}
+              </text>
+            </g>
+          );
+        })}
 
         {edges.map(({ edge, points }) => {
           const selected = edge.id === selectedEdge?.edge.id;
@@ -124,6 +143,7 @@ export function DiagramCanvas({
         {graph.nodes.map((node) => {
           const center = boxCenter(node);
           const label = node.label ?? node.id;
+          const stateEligibility = node.kind === 'state' ? eligibility?.get(node.id) : undefined;
           return (
             <g
               key={node.id}
@@ -133,9 +153,14 @@ export function DiagramCanvas({
                 node.isUserCreated && 'user-created',
                 selection?.type === 'node' && selection.id === node.id && 'selected',
                 pendingSource === node.id && 'pending',
+                stateEligibility && `eligibility-${stateEligibility}`,
               )}
               data-node-id={node.id}
+              data-eligibility={stateEligibility}
               onPointerDown={(event) => handlers.onNodePointerDown(event, node)}
+              onClick={node.kind === 'state' && handlers.onStateClick
+                ? (event) => handlers.onStateClick?.(event, node.id)
+                : undefined}
               onContextMenu={(event) => handlers.onNodeContextMenu(event, node)}
             >
               <title>{`${label} (${Math.round(node.x)}, ${Math.round(node.y)})`}</title>

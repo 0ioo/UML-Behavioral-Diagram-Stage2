@@ -4,16 +4,31 @@
 
 ## F&O 分工與整合進度
 
-| 分工 | 模組責任 | `main` 進度 |
+| 分工 | 模組責任 | 整合版本進度 |
 | :--- | :--- | :--- |
-| F1 | Hierarchy Model & Storage，階層建立、直接成員歸屬、父子關係、跨界 Transition 與 JSON 存讀 | 已合併模型與存讀 API |
-| F2 | Maximal Region & Validation，最大合法區域、入口驗證與 PA 匯出 | 待整合 |
-| F3 | Membership & Transactions，成員提案、資格狀態與 Accept／Reject | 已合併 session API |
-| O1 | Boundary Rendering & Selection，階層框繪製與邊界選取 | 待整合 |
-| O2 | Creation UI & Integration，建立選單、存讀接線與整合驗收 | 待整合 |
-| O3 | Modification UI & Interaction，修改模式、成員提示與 Accept／Reject 介面 | 待整合 |
+| F1 | Hierarchy Model & Storage，階層建立、直接成員歸屬、父子關係、跨界 Transition 與 JSON 存讀 | 已整合 |
+| F2 | Maximal Region & Validation，最大合法區域、入口驗證與 PA 匯出 | 已整合 |
+| F3 | Membership & Transactions，成員提案、資格狀態與 Accept／Reject | 已整合 |
+| O1 | Boundary Rendering & Selection，階層框繪製與邊界選取 | 已整合 |
+| O2 | Creation UI & Integration，建立選單、存讀接線與整合驗收 | 已整合 |
+| O3 | Modification UI & Interaction，修改模式、成員提示與 Accept／Reject 介面 | 已整合 |
 
-共用 Hierarchy Schema、API Contract 與測試 fixtures 已合併。F1 與 F3 目前提供程式介面，Task 2 的畫布建立、成員修改及完整瀏覽器流程待 F2 與 O 組接線。分支、檔案責任及測試方式見 [DEVELOPMENT.md](DEVELOPMENT.md)。
+六個模組已整合並完成驗收（測試版本 `2717d71`）。分支、檔案責任及測試方式見 [DEVELOPMENT.md](DEVELOPMENT.md)。
+
+---
+
+## Task 2 操作與驗收
+
+- 普通 State 右鍵：Create Submachine Rooted Here。
+- 展開邊界右鍵：Create Enclosing Submachine、Create Nested Submachine、Modify Submachine。
+- 修改模式：紅色可移除、綠色可新增、藍色固定、正常色不可操作；每次點擊重新計算，接受前不重畫邊界。
+- 修改中的邊界右鍵：Modify Submachine 停用，Accept Update 驗證並儲存，Reject Update 放棄提案。失敗保留提案。
+- 使用 Save JSON / Load Saved JSON 保留階層及座標。PA 介面為 regionValidation.exportForPa(doc)，更新後標記 pending。
+- 示範：載入 [modification-demo.json](docs/o3/modification-demo.json)，依照 [Demo](docs/o3/DEMO.md) 操作。
+
+驗收：142/142 自動化測試、Production Build、Edge browser demo 通過；O2 回報 12/12 補充手動測試通過。原始 19 項驗收對照及證據見 [Test Report](docs/o2/TEST_REPORT.md)，整合歷程見 [Integration Report](docs/o2/INTEGRATION.md)。
+
+已知限制：低縮放比例邊界較難選取；複雜圖形採保守驗證；不包含完整 PA 轉換或新增自動階層排版。npm audit --omit=dev 為零已知漏洞；開發依賴仍有 3 項漏洞（1 moderate、2 critical），未強制升級 Vitest，詳見測試報告。
 
 ---
 
