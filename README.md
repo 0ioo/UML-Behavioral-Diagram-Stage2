@@ -18,7 +18,7 @@
    - 支援 14 種 UML 元件（含 10 種偽狀態）、複合狀態、正交並行區域、右鍵收合／展開、右側 Inspector 屬性編輯與非阻斷 UML 2.5.1 即時診斷。
 2. **Sequence Diagram（Groups J&K 最新版 `ce23186`）**：
    - 7 組內建範例（含 Auto-Ordering、UML 2.5.1 Full Showcase、Login & Retry、Six-Lifeline Editing Demo 及 3 組 `Pretty / ...` 範例）。
-   - 完整 UML 2.5.1 渲染（對齊老師指定 J 組 `29f137e` 實心／開口箭頭與 `25×10` 五角形標籤幾何、8 種訊息箭頭、Actor / 立體型別生命線、Activation、12 種 Combined Fragment、可拖曳 `6 4` 虛線 Operand 分隔線與 Guard、`Ref`、`encloseChildren` 巢狀框自動包覆），支援 Pretty Sequence JSON 匯入、`Ctrl + 滾輪` 縮放與 `Fit to View`。
+   - 完整 UML 2.5.1 渲染（對齊老師指定 J 組 `29f137e` 實心／開口箭頭與 `25×10` 五角形標籤幾何、8 種訊息箭頭、Actor / 立體型別生命線、Activation、12 種 Combined Fragment、可拖曳 `6 4` 虛線 Operand 分隔線與 Guard、`Ref`、`encloseChildren` 巢狀框自動包覆與寬標題／文字零重疊排版），支援 Pretty Sequence JSON 匯入、直接滑鼠滾輪縮放（含空白處拖曳平移）與 `Fit to View`。
 3. **Activity Diagram（Groups Q&T 最新版 `3813259`）**：
    - 33 組內建範例（3 組圖資料＋30 組程序代數範例）與隨機圖產生器。
    - 支援泳道感知 Sugiyama 智慧排版與 PrettyAD 結構化排版、17 種 UML 節點符號、Pin、可中斷／結構化區域、註解、程序代數對話框、Undo/Redo 與 JSON/SVG/PNG 匯出。
@@ -45,7 +45,7 @@ npm run dev
 # TypeScript 型別檢查
 npm run typecheck
 
-# 自動化單元與整合測試（22 測試檔 / 220 項測試）
+# 自動化單元與整合測試（22 測試檔 / 221 項測試）
 npm test
 
 # 正式環境打包（輸出至 dist/）與本機預覽

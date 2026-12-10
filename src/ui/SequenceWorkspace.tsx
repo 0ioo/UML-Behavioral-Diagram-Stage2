@@ -382,7 +382,7 @@ export const SequenceWorkspace = forwardRef<DiagramWorkspaceHandle, SequenceWork
                 <li>垂直拖曳 <b>Message</b> 可調整時間順序；雙擊可編輯名稱與 8 種 UML 箭頭</li>
                 <li>拖曳 <b>Fragment</b> 五角形標籤移動位置、右下角縮放、拖曳虛線調整 Operand 位置</li>
                 <li>畫布空白處按<b>右鍵</b>可快速建立各式 Combined Fragment 或 Ref</li>
-                <li>支援 <b>Ctrl + 滾輪</b> 或工具列按鈕縮放與 <b>Fit to View</b></li>
+                <li>直接用<b>滑鼠滾輪</b>縮放（空白處拖曳可平移），或使用工具列按鈕與 <b>Fit to View</b></li>
               </ul>
             </section>
           </div>

@@ -16,18 +16,29 @@ export interface SequenceMessage {
   y: number;
 }
 
+export interface SequenceFragmentOperand {
+  guard?: string;
+  messageIds?: string[];
+  dividerY?: number;
+}
+
 export interface SequenceFragment {
   id: string;
+  parentId?: string | null;
   type: string;
   origin?: string;
   label?: string;
   guard?: string;
+  headerNote?: string;
   x: number;
   y: number;
   width: number;
   height: number;
   messageIds?: string[];
   interactions?: string[];
+  lifelineIds?: string[];
+  operands?: SequenceFragmentOperand[];
+  dividers?: number[];
 }
 
 export interface SequenceLayoutCost {
@@ -42,6 +53,7 @@ export interface SequenceLayoutModel {
   version?: number;
   diagramId: string;
   title?: string;
+  showFrame?: boolean;
   savedAt?: string;
   imported?: boolean;
   lifelines: SequenceLifeline[];

@@ -13,6 +13,14 @@
   background: #ffffff;
 }
 
+.dsd-svg-canvas:not(.dsd-crosshair) {
+  cursor: grab;
+}
+
+.dsd-svg-canvas.dsd-panning {
+  cursor: grabbing;
+}
+
 .dsd-svg-canvas.dsd-crosshair {
   cursor: crosshair;
 }

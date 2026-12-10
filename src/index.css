@@ -602,8 +602,10 @@ button:disabled {
 }
 
 .sequence-canvas-host {
+  width: max-content;
   min-width: 100%;
   min-height: 100%;
+  overflow: visible;
 }
 
 /* Unified browser-save modal */

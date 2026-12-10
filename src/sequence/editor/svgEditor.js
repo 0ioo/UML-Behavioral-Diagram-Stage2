@@ -59,6 +59,8 @@ export function mountEditor(containerEl, initialModel, options = {}) {
   let baseWidth = 960;
   let baseHeight = 540;
 
+  const scrollHost = containerEl.parentElement || containerEl;
+
   containerEl.classList.add("dsd-editor-root");
   containerEl.innerHTML = "";
 
@@ -411,7 +413,21 @@ export function mountEditor(containerEl, initialModel, options = {}) {
 
   const onSvgMouseDown = (e) => {
     contextMenu.hide();
-    if (!drawModeType || e.button !== 0) return;
+    if (!drawModeType) {
+      if (e.button === 0 || e.button === 1) {
+        if (e.button === 1) e.preventDefault();
+        svg.classList.add("dsd-panning");
+        dragAction = {
+          kind: "pan",
+          startClientX: e.clientX,
+          startClientY: e.clientY,
+          startScrollLeft: scrollHost.scrollLeft,
+          startScrollTop: scrollHost.scrollTop,
+        };
+      }
+      return;
+    }
+    if (e.button !== 0) return;
     const pt = getSvgPoint(e.clientX, e.clientY);
     const preview = createSvgElement(document, "rect", {
       x: pt.x,
@@ -434,6 +450,13 @@ export function mountEditor(containerEl, initialModel, options = {}) {
 
   const onWindowMouseMove = (e) => {
     if (!dragAction) return;
+    if (dragAction.kind === "pan") {
+      const dx = e.clientX - dragAction.startClientX;
+      const dy = e.clientY - dragAction.startClientY;
+      scrollHost.scrollLeft = Math.max(0, dragAction.startScrollLeft - dx);
+      scrollHost.scrollTop = Math.max(0, dragAction.startScrollTop - dy);
+      return;
+    }
     const pt = getSvgPoint(e.clientX, e.clientY);
 
     if (dragAction.kind === "lifeline") {
@@ -498,7 +521,9 @@ export function mountEditor(containerEl, initialModel, options = {}) {
 
   const onWindowMouseUp = () => {
     if (!dragAction) return;
-    if (dragAction.kind === "draw-block") {
+    if (dragAction.kind === "pan") {
+      svg.classList.remove("dsd-panning");
+    } else if (dragAction.kind === "draw-block") {
       const { type, x1, y1, x2, y2, preview } = dragAction;
       preview.remove();
       cancelDrawMode();
@@ -524,15 +549,27 @@ export function mountEditor(containerEl, initialModel, options = {}) {
   };
 
   const onWheel = (e) => {
-    if (!isActive() || !e.ctrlKey) return;
+    if (!isActive()) return;
+    if (e.target instanceof Element && e.target.closest(".dsd-modal-backdrop, .dsd-context-menu")) {
+      return;
+    }
     e.preventDefault();
+    const svgRect = svg.getBoundingClientRect();
+    const offsetX = e.clientX - svgRect.left;
+    const offsetY = e.clientY - svgRect.top;
     const factor = Math.exp(-e.deltaY * 0.0015);
-    setScale(currentScale * factor);
+    const prevScale = currentScale;
+    const nextScale = setScale(prevScale * factor);
+    if (nextScale !== prevScale) {
+      const ratio = nextScale / prevScale;
+      scrollHost.scrollLeft = Math.max(0, scrollHost.scrollLeft + offsetX * (ratio - 1));
+      scrollHost.scrollTop = Math.max(0, scrollHost.scrollTop + offsetY * (ratio - 1));
+    }
   };
 
   svg.addEventListener("contextmenu", onContextMenu);
   svg.addEventListener("mousedown", onSvgMouseDown);
-  containerEl.addEventListener("wheel", onWheel, { passive: false });
+  scrollHost.addEventListener("wheel", onWheel, { passive: false });
   window.addEventListener("mousemove", onWindowMouseMove);
   window.addEventListener("mouseup", onWindowMouseUp);
   document.addEventListener("keydown", onKeyDown);
@@ -561,7 +598,7 @@ export function mountEditor(containerEl, initialModel, options = {}) {
     destroy() {
       svg.removeEventListener("contextmenu", onContextMenu);
       svg.removeEventListener("mousedown", onSvgMouseDown);
-      containerEl.removeEventListener("wheel", onWheel);
+      scrollHost.removeEventListener("wheel", onWheel);
       window.removeEventListener("mousemove", onWindowMouseMove);
       window.removeEventListener("mouseup", onWindowMouseUp);
       document.removeEventListener("keydown", onKeyDown);
