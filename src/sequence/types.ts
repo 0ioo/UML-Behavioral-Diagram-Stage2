@@ -18,7 +18,6 @@ export interface SequenceMessage {
 
 export interface SequenceFragment {
   id: string;
-  parentId?: string;
   type: string;
   origin?: string;
   label?: string;
@@ -29,8 +28,6 @@ export interface SequenceFragment {
   height: number;
   messageIds?: string[];
   interactions?: string[];
-  operands?: Array<{ guard?: string; messageIds?: string[]; dividerY?: number }>;
-  dividers?: number[];
 }
 
 export interface SequenceLayoutCost {

@@ -110,7 +110,7 @@ export function moveMessage(model, messageId, newY) {
     if (ys.length === 0) continue;
     const minMsgY = Math.min(...ys);
     const maxMsgY = Math.max(...ys);
-    const topPad = frag.guard || (Array.isArray(frag.operands) && frag.operands[0]?.guard) ? 64 : 48;
+    const topPad = frag.guard || (Array.isArray(frag.operands) && frag.operands[0]?.guard) ? 44 : 32;
     const bottomPad = 24;
 
     const desiredTop = clamp(minMsgY - topPad, MIN_FRAGMENT_XY);

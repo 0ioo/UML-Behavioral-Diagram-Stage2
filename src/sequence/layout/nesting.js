@@ -1,11 +1,6 @@
-function hasTopGuard(frag) {
-  return Boolean(frag?.guard) || (Array.isArray(frag?.operands) && Boolean(frag.operands[0]?.guard));
-}
-
 // Honor explicit AST parents, including equal occurrence sets. Older K diagrams
 // express nesting through strict inclusion of their message occurrence IDs.
-// Top padding exceeds the 25px pentagon operator tab so outer tabs never collide with inner frames.
-export function encloseChildren(fragments, padding = 12, topPadding = 30) {
+export function encloseChildren(fragments, padding = 12) {
   const generated = fragments.filter(frame => frame.origin === "generated");
   const seen = new Set();
   const visiting = new Set();
@@ -14,7 +9,6 @@ export function encloseChildren(fragments, padding = 12, topPadding = 30) {
     if (seen.has(outer)) return;
     if (visiting.has(outer)) throw new Error("Cyclic fragment membership at " + outer.id);
     visiting.add(outer);
-    const outerTopPad = hasTopGuard(outer) ? Math.max(topPadding, 44) : topPadding;
     for (const inner of generated) {
       if (inner === outer) continue;
       const members = memberships.get(inner);
@@ -26,7 +20,7 @@ export function encloseChildren(fragments, padding = 12, topPadding = 30) {
       const right = Math.max(outer.x + outer.width, inner.x + inner.width + padding);
       const bottom = Math.max(outer.y + outer.height, inner.y + inner.height + padding);
       outer.x = Math.min(outer.x, inner.x - padding);
-      outer.y = Math.min(outer.y, inner.y - outerTopPad);
+      outer.y = Math.min(outer.y, inner.y - padding);
       outer.width = right - outer.x;
       outer.height = bottom - outer.y;
     }
