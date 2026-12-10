@@ -91,4 +91,65 @@ describe('Stage 2 Sequence integration (Groups J&K ce23186)', () => {
     expect(reloaded.model.messages).toEqual(afterDragMsg.messages);
     expect(reloaded.model.fragments).toEqual(afterDragMsg.fragments);
   });
+
+  it('prevents label, nested-tab, and header overlaps across all 7 built-in demos', () => {
+    for (const demo of BUILTIN_DEMOS) {
+      const layout = computeInitialLayout(demo.raw);
+      const msgById = new Map(layout.messages.map((m) => [m.id, m]));
+      const hasActor = layout.lifelines.some((ll) => ll.role === 'actor');
+      const minHeaderBottom = hasActor ? 98 : 82;
+
+      for (const frag of layout.fragments) {
+        // 1. Fragment top must clear lifeline headers
+        expect(frag.y, `${demo.id} ${frag.id} clears lifeline header`).toBeGreaterThanOrEqual(minHeaderBottom);
+
+        // 2. Fragment top must clear the first member message label (pentagon tab = 25px, label above arrow ~21px)
+        const ys = (frag.messageIds ?? []).map((id) => msgById.get(id)?.y).filter((y): y is number => Number.isFinite(y));
+        if (ys.length > 0) {
+          const minMsgY = Math.min(...ys);
+          const hasTopGuard = Boolean(frag.guard) || Boolean(frag.operands?.[0]?.guard);
+          expect(minMsgY - frag.y, `${demo.id} ${frag.id} clears first message label`).toBeGreaterThanOrEqual(
+            hasTopGuard ? 64 : 48,
+          );
+        }
+
+        // 3. Operand divider + guard must clear the next operand's first message label
+        if (frag.dividers && frag.operands && frag.operands.length > 1) {
+          frag.dividers.forEach((divY, idx) => {
+            const nextOp = frag.operands![idx + 1];
+            const nextYs = (nextOp?.messageIds ?? [])
+              .map((id) => msgById.get(id)?.y)
+              .filter((y): y is number => Number.isFinite(y));
+            if (nextYs.length > 0) {
+              const minNextY = Math.min(...nextYs);
+              const requiredGap = nextOp?.guard ? 46 : 24;
+              expect(minNextY - divY, `${demo.id} ${frag.id} divider #${idx}`).toBeGreaterThanOrEqual(requiredGap);
+            }
+          });
+        }
+      }
+
+      // 4. Nested outer/inner fragment top separation must exceed pentagon tab height (25px)
+      for (const outer of layout.fragments) {
+        if (outer.origin !== 'generated') continue;
+        const outerSet = new Set(outer.messageIds ?? []);
+        for (const inner of layout.fragments) {
+          if (inner === outer || inner.origin !== 'generated') continue;
+          const innerSet = new Set(inner.messageIds ?? []);
+          const isChild =
+            inner.parentId !== undefined
+              ? inner.parentId === outer.id
+              : innerSet.size > 0 && outerSet.size > innerSet.size && [...innerSet].every((id) => outerSet.has(id));
+          if (!isChild) continue;
+          expect(inner.y - outer.y, `${demo.id} ${outer.id} -> ${inner.id} nested top gap`).toBeGreaterThanOrEqual(30);
+        }
+      }
+    }
+
+    // 5. Default demo (sample-raw.json): upper consider block and lower ignore block must not collide
+    const defaultLayout = computeInitialLayout(BUILTIN_DEMOS[0].raw);
+    const consider = defaultLayout.fragments.find((f) => f.id === 'frag_consider_1')!;
+    const ignore = defaultLayout.fragments.find((f) => f.id === 'frag_ignore_1')!;
+    expect(ignore.y).toBeGreaterThanOrEqual(consider.y + consider.height + 12);
+  });
 });

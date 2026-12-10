@@ -1,21 +1,59 @@
 import { encloseChildren } from "./nesting.js";
 import { DEFAULT_WEIGHTS, evaluateOrderingCost, extractFragmentLifelines } from "./cost.js";
 import { optimizeLifelineOrder } from "./ordering.js";
+import { estimateTextWidth, wrapTextLines } from "../renderer/umlPrimitives.js";
 
 export { DEFAULT_WEIGHTS, evaluateOrderingCost, optimizeLifelineOrder };
 
 export const DEFAULT_LAYOUT_CONFIG = {
   startX: 100,
   lifelineSpacing: 160,
-  startY: 120,
+  startY: 160,
   messageSpacing: 60,
   fragmentPaddingX: 40,
-  fragmentPaddingTop: 32,
+  fragmentPaddingTop: 48,
   fragmentPaddingBottom: 24,
   nestedStep: 12,
+  nestedTopStep: 30,
   exhaustiveLimit: 7,
   weights: DEFAULT_WEIGHTS,
 };
+
+function fragmentHasTopGuard(frag) {
+  return Boolean(frag?.guard) || (Array.isArray(frag?.operands) && Boolean(frag.operands[0]?.guard));
+}
+
+function estimateHeaderWidth(ll) {
+  if (Number.isFinite(ll?.headerWidth) && ll.headerWidth > 0) return ll.headerWidth;
+  const displayName = ll?.label || ll?.name || ll?.id || "";
+  const nameW = estimateTextWidth(displayName, 13, true) + 28;
+  const stereoW =
+    ll?.role && ll.role !== "participant" && ll.role !== "actor"
+      ? estimateTextWidth(`«${ll.role}»`, 10.5, false) + 24
+      : 0;
+  return Math.max(96, nameW, stereoW);
+}
+
+function estimateMessageLabelExtraHeight(msg, xByLifelineId) {
+  const base = (msg?.label && String(msg.label).trim()) || msg?.interaction || "";
+  const guard = msg?.guard && String(msg.guard).trim();
+  const text = guard
+    ? `${guard.startsWith("[") && guard.endsWith("]") ? guard : `[${guard}]`}${base ? ` ${base}` : ""}`
+    : base;
+  if (!text) return 0;
+
+  const isSelf = msg?.type === "self" || (msg?.sender && msg.sender === msg.receiver);
+  let maxChars = 34;
+  if (!isSelf) {
+    const fromX = xByLifelineId.get(msg?.sender);
+    const toX = xByLifelineId.get(msg?.receiver);
+    const spanWidth =
+      Number.isFinite(fromX) && Number.isFinite(toX) ? Math.max(80, Math.abs(toX - fromX)) : 160;
+    maxChars = Math.max(18, Math.min(52, Math.floor(spanWidth / 6.5)));
+  }
+  const lines = wrapTextLines(text, maxChars);
+  return Math.max(0, lines.length - 1) * 16;
+}
 
 function normalizeLifelines(rawLifelines = []) {
   return rawLifelines.map((entry) =>
@@ -63,43 +101,105 @@ export function computeInitialLayout(rawDiagram, userConfig = {}) {
     weights: config.weights,
   });
 
-  // 2. Assign X coordinates to lifelines
+  // 2. Assign X coordinates to lifelines (auto-widening adjacent gaps for long header boxes)
   const xByLifelineId = new Map();
-  const lifelines = order.map((id, idx) => {
-    const x = config.startX + idx * config.lifelineSpacing;
-    xByLifelineId.set(id, x);
+  const lifelines = [];
+  let curX = config.startX;
+  let prevHeaderW = 0;
+  order.forEach((id, idx) => {
     const meta = lifelineById.get(id) || { id };
-    return {
+    const headerW = estimateHeaderWidth(meta);
+    if (idx === 0) {
+      curX = Math.max(config.startX, Math.ceil(headerW / 2) + 36);
+    } else {
+      const minGap = Math.ceil((prevHeaderW + headerW) / 2) + 28;
+      curX += Math.max(config.lifelineSpacing, minGap);
+    }
+    prevHeaderW = headerW;
+    xByLifelineId.set(id, curX);
+    lifelines.push({
       ...meta,
-      x,
-    };
+      x: curX,
+    });
   });
 
-  // 3. Assign Y coordinates to message occurrences
+  // 3. Assign Y coordinates to message occurrences with fragment/operand/multiline clearance
+  const msgSetByRawFrag = rawFragments.map((f) => new Set(Array.isArray(f.messageIds) ? f.messageIds : []));
+  const extraLabelHByMsgId = new Map(
+    rawMessages.map((m) => [m.id, estimateMessageLabelExtraHeight(m, xByLifelineId)])
+  );
   const messageById = new Map();
-  let curY = config.startY;
+  let curY = config.startY + (rawMessages.length > 0 ? extraLabelHByMsgId.get(rawMessages[0].id) || 0 : 0);
   const messages = rawMessages.map((msg, idx) => {
     if (idx > 0) {
       const prev = rawMessages[idx - 1];
       const prevIsSelf =
         prev.type === "self" || (prev.sender && prev.sender === prev.receiver);
-      const startsNewGuardedFrag = rawFragments.some(
-        (f) =>
-          (Boolean(f.guard) || (Array.isArray(f.operands) && Boolean(f.operands[0]?.guard))) &&
-          Array.isArray(f.messageIds) &&
-          f.messageIds.includes(msg.id) &&
-          !f.messageIds.includes(prev.id)
-      );
-      const prevEndsDifferentFrag = rawFragments.some(
-        (f) =>
-          Array.isArray(f.messageIds) &&
-          f.messageIds.includes(prev.id) &&
-          !f.messageIds.includes(msg.id)
-      );
-      let step = prevIsSelf ? Math.max(config.messageSpacing, 72) : config.messageSpacing;
-      if (startsNewGuardedFrag && prevEndsDifferentFrag) {
-        step += 24;
+      const currExtraH = extraLabelHByMsgId.get(msg.id) || 0;
+      let step = (prevIsSelf ? Math.max(config.messageSpacing, 72) : config.messageSpacing) + currExtraH;
+
+      const enteredFrags = [];
+      const exitedFrags = [];
+      let entersNextOperand = false;
+      let nextOperandHasGuard = false;
+
+      rawFragments.forEach((f, fIdx) => {
+        const msgSet = msgSetByRawFrag[fIdx];
+        const hasPrev = msgSet.has(prev.id);
+        const hasCurr = msgSet.has(msg.id);
+        if (hasCurr && !hasPrev) {
+          enteredFrags.push({ frag: f, size: msgSet.size });
+        } else if (hasPrev && !hasCurr) {
+          exitedFrags.push({ frag: f, size: msgSet.size });
+        } else if (hasPrev && hasCurr && Array.isArray(f.operands) && f.operands.length > 1) {
+          const prevOpIdx = f.operands.findIndex(
+            (op) => Array.isArray(op.messageIds) && op.messageIds.includes(prev.id)
+          );
+          const currOpIdx = f.operands.findIndex(
+            (op) => Array.isArray(op.messageIds) && op.messageIds.includes(msg.id)
+          );
+          if (prevOpIdx >= 0 && currOpIdx > prevOpIdx) {
+            entersNextOperand = true;
+            if (f.operands[currOpIdx]?.guard) nextOperandHasGuard = true;
+          }
+        }
+      });
+
+      if (enteredFrags.length > 0 || exitedFrags.length > 0) {
+        // Compute required top height for newly entered (possibly nested) fragments
+        let neededTop = 22 + currExtraH; // plain message label height above arrow
+        if (enteredFrags.length > 0) {
+          enteredFrags.sort((a, b) => a.size - b.size);
+          const innermost = enteredFrags[0].frag;
+          neededTop =
+            (fragmentHasTopGuard(innermost)
+              ? Math.max(config.fragmentPaddingTop, 64)
+              : config.fragmentPaddingTop) + currExtraH;
+          for (let i = 1; i < enteredFrags.length; i += 1) {
+            const outer = enteredFrags[i].frag;
+            neededTop += fragmentHasTopGuard(outer)
+              ? Math.max(config.nestedTopStep, 44)
+              : config.nestedTopStep;
+          }
+        }
+
+        // Compute required bottom clearance below previous message / exiting fragments
+        let neededBottom = prevIsSelf ? 40 : 18;
+        if (exitedFrags.length > 0) {
+          const frameGap = 16;
+          neededBottom =
+            config.fragmentPaddingBottom +
+            (exitedFrags.length - 1) * config.nestedStep +
+            frameGap;
+        }
+
+        step = Math.max(step, neededBottom + neededTop);
       }
+
+      if (entersNextOperand) {
+        step = Math.max(step, (nextOperandHasGuard ? 84 : 68) + currExtraH);
+      }
+
       curY += step;
     }
     const positioned = {
@@ -130,21 +230,25 @@ export function computeInitialLayout(rawDiagram, userConfig = {}) {
     const minX = xs.length > 0 ? Math.min(...xs) : config.startX;
     const maxX = xs.length > 0 ? Math.max(...xs) : minX;
 
-    const ys = [];
+    const memberMsgs = [];
     if (Array.isArray(frag.messageIds)) {
       for (const msgId of frag.messageIds) {
         const msg = messageById.get(msgId);
-        if (msg) ys.push(msg.y);
+        if (msg) memberMsgs.push(msg);
       }
     }
 
+    const ys = memberMsgs.map((m) => m.y);
     const minY = ys.length > 0 ? Math.min(...ys) : config.startY;
     const maxY = ys.length > 0 ? Math.max(...ys) : minY;
+    const topMsgExtraH = memberMsgs
+      .filter((m) => m.y === minY)
+      .reduce((acc, m) => Math.max(acc, extraLabelHByMsgId.get(m.id) || 0), 0);
 
-    const hasGuardAtTop =
-      Boolean(frag.guard) ||
-      (Array.isArray(frag.operands) && Boolean(frag.operands[0]?.guard));
-    const padTop = hasGuardAtTop ? Math.max(config.fragmentPaddingTop, 48) : config.fragmentPaddingTop;
+    const hasGuardAtTop = fragmentHasTopGuard(frag);
+    const padTop =
+      (hasGuardAtTop ? Math.max(config.fragmentPaddingTop, 64) : config.fragmentPaddingTop) +
+      topMsgExtraH;
 
     const x = minX - config.fragmentPaddingX;
     const y = minY - padTop;
@@ -186,7 +290,16 @@ export function computeInitialLayout(rawDiagram, userConfig = {}) {
           .map((id) => messageById.get(id)?.y)
           .filter(Number.isFinite);
         if (prevYs.length > 0 && currYs.length > 0) {
-          dividers.push(Math.round((Math.max(...prevYs) + Math.min(...currYs)) / 2));
+          const prevMaxY = Math.max(...prevYs);
+          const currMinY = Math.min(...currYs);
+          const currTopExtraH = (operands[i].messageIds || [])
+            .map((id) => messageById.get(id))
+            .filter((m) => m && m.y === currMinY)
+            .reduce((acc, m) => Math.max(acc, extraLabelHByMsgId.get(m.id) || 0), 0);
+          const nextHasGuard = Boolean(operands[i]?.guard);
+          const midY = Math.round((prevMaxY + currMinY) / 2);
+          const preferredY = Math.min(midY, currMinY - (nextHasGuard ? 46 : 26) - currTopExtraH);
+          dividers.push(Math.max(prevMaxY + 18, preferredY));
         } else {
           dividers.push(Math.round(box.top + 26 + ((height - 28) * i) / operands.length));
         }
@@ -215,7 +328,25 @@ export function computeInitialLayout(rawDiagram, userConfig = {}) {
     };
   });
 
-  encloseChildren(fragments, config.nestedStep);
+  encloseChildren(fragments, config.nestedStep, config.nestedTopStep);
+
+  // Ensure the topmost nested fragment never overlaps lifeline headers (box or actor)
+  if (fragments.length > 0) {
+    const showFrame = rawDiagram?.showFrame !== false;
+    const hasActor = lifelines.some((ll) => ll.role === "actor");
+    const minAllowedTop = showFrame ? (hasActor ? 98 : 82) : (hasActor ? 82 : 66);
+    const minFragY = Math.min(...fragments.map((f) => f.y));
+    if (minFragY < minAllowedTop) {
+      const shiftY = Math.ceil(minAllowedTop - minFragY);
+      for (const m of messages) m.y += shiftY;
+      for (const f of fragments) {
+        f.y += shiftY;
+        if (Array.isArray(f.dividers)) {
+          f.dividers = f.dividers.map((d) => d + shiftY);
+        }
+      }
+    }
+  }
 
   // 6. Optional UML Interaction References (`ref`)
   const rawReferences = Array.isArray(rawDiagram?.references) ? rawDiagram.references : [];
