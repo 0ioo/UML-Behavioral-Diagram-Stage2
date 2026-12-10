@@ -283,6 +283,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
   }
 
   // ----------------------------------------------------------- export --
+  function exportJSON() { download(ST.safeName(state.name) + '.json', JSON.stringify(M.serialize(state.doc), null, 2), 'application/json'); }
   function exportSVGText() { return UML.exportSVG(M.toDrawing(state.doc), state.name); }
   function exportSVG() { download(ST.safeName(state.name) + '.svg', exportSVGText(), 'image/svg+xml'); }
   function exportPNG() {
@@ -595,7 +596,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     if (!isActive() || destroyed) return;
     const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement && document.activeElement.tagName);
     const mod = e.ctrlKey || e.metaKey;
-    if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); save(); return; }
+    if (mod && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 's') { e.preventDefault(); exportJSON(); return; }
     if (typing) return;
     if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return; }
     if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); return; }
@@ -1083,7 +1084,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
       case 'save': save(); break;
       case 'open': openDialog(); break;
       case 'import': $('#file-input').click(); break;
-      case 'export-json': download(ST.safeName(state.name) + '.json', JSON.stringify(M.serialize(state.doc), null, 2), 'application/json'); break;
+      case 'export-json': exportJSON(); break;
       case 'export-svg': exportSVG(); break;
       case 'export-png': exportPNG(); break;
       case 'zoom-in': zoomBy(1.18); break;

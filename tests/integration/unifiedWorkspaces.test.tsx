@@ -19,6 +19,8 @@ describe('Stage 2 Unified App Shell & Static Asset Integrity', () => {
     expect(html).toContain('aria-label="狀態機工具列"');
     expect(html).toContain('aria-label="循序圖工具列"');
     expect(html).toContain('aria-label="活動圖工具列"');
+    expect(html.match(/data-save-json/g)).toHaveLength(3);
+    expect(html.match(/Save to Browser/g)?.length).toBeGreaterThanOrEqual(3);
   });
 
   it('verifies every public/activity-lib script parses cleanly in strict JS without SyntaxError', () => {

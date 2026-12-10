@@ -63,16 +63,22 @@ export function Toolbar(props: ToolbarProps) {
           disabled={!props.hasDocument}
           title="將目前排版儲存至瀏覽器 localStorage"
         >
-          Save Layout
+          Save to Browser
         </button>
         <button type="button" onClick={props.onOpenSavedDrawer} title="開啟瀏覽器中已儲存的狀態機排版">
-          開啟存檔
+          開啟瀏覽器存檔
         </button>
-        <FileButton label="Import JSON" onFile={props.onImportExternal} title="匯入外部 JSON 或 *.smd.json" />
-        <button type="button" onClick={props.onSave} disabled={!props.hasDocument} title="下載狀態機 JSON 存檔">
+        <FileButton label="Import External JSON" onFile={props.onImportExternal} title="匯入外部邏輯圖 JSON 或 *.smd.json 並自動排版" />
+        <button
+          type="button"
+          data-save-json
+          onClick={props.onSave}
+          disabled={!props.hasDocument}
+          title="下載狀態機 JSON 存檔 (Ctrl+S)"
+        >
           Save JSON
         </button>
-        <FileButton label="Load Saved JSON" onFile={props.onLoadSaved} title="原樣還原先前儲存的 JSON 檔案" />
+        <FileButton label="Open JSON" onFile={props.onLoadSaved} title="原樣還原先前儲存的狀態機 JSON 檔案" />
         <button type="button" onClick={props.onExportSvg} disabled={!props.hasDocument} title="匯出獨立 UML SVG 圖片">
           Export SVG
         </button>

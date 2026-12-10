@@ -1,4 +1,4 @@
-/** Unified Sequence Diagram workspace (Groups J&K Stage 1 latest c36ba61 + Zoom/Fit + Smart Open). */
+/** Unified Sequence Diagram workspace (Groups J&K latest ce23186 + Zoom/Fit + Smart Open). */
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { mountEditor } from '../sequence/editor/svgEditor.js';
 import { computeInitialLayout } from '../sequence/layout/layoutEngine.js';
@@ -55,7 +55,7 @@ export const SequenceWorkspace = forwardRef<DiagramWorkspaceHandle, SequenceWork
           onChange(nextModel) {
             setModelSummary(nextModel);
             setIsDirty(true);
-            setStatus({ text: '有未儲存的修改（點擊 Save Layout 儲存至瀏覽器）', isError: false });
+            setStatus({ text: '有未儲存的修改（點擊 Save to Browser 儲存至瀏覽器，或 Ctrl+S 下載 JSON）', isError: false });
           },
         });
       }
@@ -250,17 +250,17 @@ export const SequenceWorkspace = forwardRef<DiagramWorkspaceHandle, SequenceWork
               onClick={handleSaveBrowser}
               title="將目前循序圖排版儲存至瀏覽器 localStorage"
             >
-              Save Layout
+              Save to Browser
             </button>
             <button type="button" onClick={handleOpenSavedDrawer} title="開啟瀏覽器中已儲存的循序圖">
-              開啟存檔
+              開啟瀏覽器存檔
             </button>
             <FileButton
-              label="Import JSON"
+              label="Open JSON"
               onFile={handleImportFile}
-              title="匯入 Sequence LayoutModel、RawDiagram 或 Pretty Sequence JSON"
+              title="開啟 Sequence LayoutModel、RawDiagram 或 Pretty Sequence JSON"
             />
-            <button type="button" onClick={handleExportJson} title="下載循序圖 JSON 存檔">
+            <button type="button" data-save-json onClick={handleExportJson} title="下載循序圖 JSON 存檔 (Ctrl+S)">
               Save JSON
             </button>
             <button type="button" onClick={handleExportSvg} title="匯出獨立 UML 2.5.1 SVG 圖片">
@@ -407,7 +407,7 @@ export const SequenceWorkspace = forwardRef<DiagramWorkspaceHandle, SequenceWork
                 </button>
               </div>
               {savedIds.length === 0 ? (
-                <p className="muted-note">尚未儲存任何循序圖排版。請先點擊「Save Layout」。</p>
+                <p className="muted-note">尚未儲存任何循序圖排版。請先點擊「Save to Browser」。</p>
               ) : (
                 <ul className="saved-items-list">
                   {savedIds.map((id) => (

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   detectDiagramKind,
   type DiagramKind,
@@ -26,9 +26,27 @@ export function App() {
   const [activeTab, setActiveTab] = useState<DiagramKind>('state-machine');
   const [globalNotice, setGlobalNotice] = useState<{ text: string; isError: boolean } | null>(null);
 
+  const shellRef = useRef<HTMLDivElement>(null);
   const smRef = useRef<DiagramWorkspaceHandle>(null);
   const seqRef = useRef<DiagramWorkspaceHandle>(null);
   const actRef = useRef<DiagramWorkspaceHandle>(null);
+
+  useEffect(() => {
+    const onSaveActive = (event: KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || event.key.toLowerCase() !== 's') {
+        return;
+      }
+      const saveBtn = shellRef.current?.querySelector<HTMLButtonElement>(
+        '.workspace-slot:not([hidden]) [data-save-json]',
+      );
+      if (!saveBtn || saveBtn.disabled) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      saveBtn.click();
+    };
+    window.addEventListener('keydown', onSaveActive, true);
+    return () => window.removeEventListener('keydown', onSaveActive, true);
+  }, []);
 
   const showNotice = (text: string, isError = false) => {
     setGlobalNotice({ text, isError });
@@ -66,7 +84,7 @@ export function App() {
   };
 
   return (
-    <div className="app-shell">
+    <div className="app-shell" ref={shellRef}>
       <header className="app-header">
         <div className="app-brand">
           <h1>UML Behavioral Diagram Studio</h1>

@@ -7,7 +7,7 @@ Following the Combined Task 2 — Stage 2 specification, **UML Behavioral Diagra
 | Diagram Type | Source Team & Baseline Commit | Core Capabilities Preserved & Integrated |
 | :--- | :--- | :--- |
 | **State Machine Diagram** (Host Base) | Groups M&N (`ATOMIC-138/AI-Integration-of-Group-M-N` @ `5f88282`) | Sugiyama crossing-minimizing layout (LR / TB), 14 UML element types (10 pseudostates), orthogonal regions with dashed separators, hierarchical collapse/expand, non-blocking UML 2.5.1 diagnostics, 8 presets, JSON/SVG export, plus Stage 2 browser `Save Layout` and Process Algebra metadata round-trip |
-| **Sequence Diagram** | Groups J&K (`ginoisisgood-droid/AI-Integration-of-Group-J-K` @ `c36ba61`) | Optimal lifeline ordering (`exhaustive` / local search), full UML 2.5.1 rendering (8 arrow types, actor/stereotype lifelines, activation bars, 12 pentagon combined fragments, draggable operand dividers & guards, `ref` frames), `nesting.js` nested-fragment refinement, **Pretty Sequence JSON adapter** (`web/pretty/adapter.js`), 7 bundled presets, plus Stage 2 zoom & `Fit to View` |
+| **Sequence Diagram** | Groups J&K (`ginoisisgood-droid/AI-Integration-of-Group-J-K` @ `ce23186`, incl. assigned Group J `29f137e` notation geometry) | Optimal lifeline ordering (`exhaustive` / local search), full UML 2.5.1 rendering (Group J `29f137e` filled/open arrowheads & `25×10` pentagon operator tabs, 8 arrow types, actor/stereotype lifelines, activation bars, 12 combined fragments, draggable `6 4` dashed operand dividers & guards, `ref` frames), `nesting.js` nested-fragment refinement, **Pretty Sequence JSON adapter** (`web/pretty/adapter.js`), 7 bundled presets, plus Stage 2 zoom & `Fit to View` |
 | **Activity Diagram** | Groups Q&T (`5243549/GroupQT-Diagrams` @ `3813259`, `claude/laughing-johnson-ohsei3`) | Swimlane-aware Sugiyama layout + PrettyAD structured layout, 17 UML node shapes, pins, interruptible/structured regions, notes, 30 Process Algebra examples + 3 graph presets, undo/redo, live quality metrics, JSON/SVG/PNG export |
 
 ---
@@ -22,7 +22,7 @@ Following the Combined Task 2 — Stage 2 specification, **UML Behavioral Diagra
    - Top-bar **Open File (Smart)** accepts any `.json` or `.smd.json` file, detects the target diagram kind via explicit `format` header or Stage 1 schema heuristics (`detectDiagramKind`), automatically switches to the matching tab, and delegates loading through `DiagramWorkspaceHandle.importJsonText()`.
 3. **Consistent Controls Across All Three Workspaces**:
    - Shared `FileButton` and `downloadFile` utilities (`src/ui/FileButton.tsx`, `src/shared/download.ts`).
-   - All three diagrams now provide browser `Save Layout` + `開啟存檔`, `Import JSON`, `Save JSON`, `Export SVG`, `Auto Layout`, and consistent zoom (`−` / `%` / `+` / `Fit to View`).
+   - All three diagrams expose consistent file and browser-storage actions: `Save to Browser` / `開啟瀏覽器存檔`, `Open JSON`, `Save JSON` (with unified global **`Ctrl+S` / `Cmd+S`** JSON download on the active tab via `[data-save-json]`), `Export SVG`, `Auto Layout`, and zoom (`−` / `%` / `+` / `Fit to View`).
 4. **Foundation for Common Process-Algebra Model**:
    - Unified `format` / `version` export headers (`state-machine-diagram`, `sequence-diagram`, `activity-diagram-layout`) with full backward compatibility for Stage 1 files.
    - State Machine nodes preserve optional `interaction` IDs and documents preserve optional `meta.source` / `meta.context` across save/load round trips (`src/types/graph.ts`, `src/model/serialization.ts`), matching Sequence's `message.interaction` and Activity's `node.interaction` / `meta.source`.
@@ -38,9 +38,11 @@ Following the Combined Task 2 — Stage 2 specification, **UML Behavioral Diagra
    - **Cross-lane property sync fix**: dragging a node into a different swimlane now triggers `renderProps()` / updates `<select data-field="lane">` immediately on pointer release.
    - **Initial dirty-state & preset dropdown sync**: built-in preset loading starts clean (`dirty = false`) so switching presets no longer triggers false discard warnings; cancelling discard restores the previous preset selection, and loading saved/imported files resets `#sample-select`.
    - **SPA storage detection fix (`public/activity-lib/storage.js`)**: `hasServer()` now validates `Content-Type: application/json` and `{ ok: true }` on `/api/ping` so pure-SPA / Vercel deployments cleanly persist to `localStorage` with zero spurious `PUT /api/diagrams/...` 404 requests.
-3. **Sequence Bundled Presets & Zoom (`src/sequence/*`, `src/ui/SequenceWorkspace.tsx`)**:
+3. **Sequence Notation Parity, Bundled Presets & Zoom (`src/sequence/*`, `src/ui/SequenceWorkspace.tsx`)**:
+   - Ported the assigned Group J static renderer (`Remixfan0912/group_project` @ `29f137e`) filled/open arrowhead geometry (`polygon[fill="#111"]` and `polyline[stroke="#111"][stroke-width="1.6"]`), `height=25, notch=10` pentagon operator tab geometry, and `stroke-dasharray="6 4"` / `stroke-width="1.2"` operand separators into `src/sequence/renderer/umlPrimitives.js`.
    - Statically bundled all 7 Sequence presets (including `six-eleven.json` and 3 `Pretty / ...` examples via `prettyToRaw`) so production builds have zero runtime fetch path issues.
    - Added toolbar zoom (`−` / `%` / `+`), `Fit to View`, and `Ctrl + wheel` zoom while preserving accurate pointer coordinates via `svg.getScreenCTM().inverse()`.
+   - Unified `Ctrl+S` / `Cmd+S` in `src/App.tsx` and `public/activity-lib/editor.js` so pressing `Ctrl+S` consistently downloads the active workspace's JSON file across all three editors.
 
 ---
 
@@ -48,10 +50,10 @@ Following the Combined Task 2 — Stage 2 specification, **UML Behavioral Diagra
 
 - **Automated Checks (`py scripts/run_checks.py`)**:
   - `npx tsc --noEmit`: **0 errors**
-  - `npx vitest run`: **21 test files / 216 tests passed** (18 preserved Stage 1 State Machine suites + 3 new Stage 2 integration suites covering `detectDiagramKind`, State Machine Process Algebra round-trip, Sequence 7 presets + Pretty adapter, `<App />` shell rendering, and strict V8 parse verification of all 16 `public/activity-lib/*.js` scripts).
-  - `npm run build` (`vite build`): **106 modules transformed, production bundle built cleanly**.
+  - `npx vitest run`: **22 test files / 220 tests passed** (18 preserved Stage 1 State Machine suites + 4 Stage 2 integration suites covering `detectDiagramKind`, State Machine Process Algebra round-trip, Sequence 7 presets + Pretty adapter + Six-Lifeline drag/nested-frame/round-trip acceptance, Group J `29f137e` arrowhead/pentagon/divider geometry parity, `<App />` shell & `data-save-json` verification, and strict V8 parse verification of all 16 `public/activity-lib/*.js` scripts).
+  - `npm run build` (`vite build`): **production bundle built cleanly**.
 - **Static Script Syntax Check**: All `public/activity-lib/*.js` and `public/activity-lib/pad/*.js` verified via strict JS parsing (0 syntax errors).
-- **Live Browser End-to-End Verification**: Verified all three tabs, interactive dragging/editing, Activity bugfix regressions, Sequence zoom/drag + Pretty preset rendering, browser save/restore, SVG export, and top-bar Smart Open cross-tab switching with **0 console errors and 0 failed network requests**.
+- **Live Browser End-to-End Verification (Production Build)**: Verified all three tabs, interactive dragging/editing (including Six-Lifeline `A` dragged past `B` with all 11 messages attached), Group J `29f137e` arrowheads & operand dividers, Activity bugfix regressions, Sequence zoom/drag + Pretty preset rendering, browser save/restore, unified `Ctrl+S` JSON downloads across all three tabs, SVG export, and top-bar Smart Open cross-tab switching with **0 console errors and 0 failed network requests**.
 
 ---
 

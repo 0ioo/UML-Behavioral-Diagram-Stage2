@@ -102,16 +102,16 @@ export const ActivityWorkspace = forwardRef<DiagramWorkspaceHandle, ActivityWork
           </div>
 
           <div className="toolbar-group">
-            <button type="button" data-action="save" className="btn-accent" title="儲存至瀏覽器 (Ctrl+S)">
-              Save Layout
+            <button type="button" data-action="save" className="btn-accent" title="儲存至瀏覽器 localStorage">
+              Save to Browser
             </button>
-            <button type="button" data-action="open" title="開啟已儲存的圖">
-              開啟存檔
+            <button type="button" data-action="open" title="開啟瀏覽器中已儲存的活動圖">
+              開啟瀏覽器存檔
             </button>
-            <button type="button" data-action="import" title="匯入 JSON（有座標則還原，無座標則自動排版）">
-              Import JSON
+            <button type="button" data-action="import" title="開啟 JSON（有座標則還原，無座標則自動排版）">
+              Open JSON
             </button>
-            <button type="button" data-action="export-json" title="下載活動圖 JSON 存檔">
+            <button type="button" data-save-json data-action="export-json" title="下載活動圖 JSON 存檔 (Ctrl+S)">
               Save JSON
             </button>
             <button type="button" data-action="export-svg" title="下載 SVG 圖片">
@@ -217,7 +217,7 @@ export const ActivityWorkspace = forwardRef<DiagramWorkspaceHandle, ActivityWork
                 <li>拖曳<b>泳道標題</b>重排泳道順序，或拖曳右邊界調整寬度</li>
                 <li>點選<b>連線</b>拖曳方形把手調整正交折線；從節點下方圓點拖曳快速連線</li>
                 <li>右側面板可切換 17 種 UML 節點類型、Pin、Guard 與連線種類</li>
-                <li>支援 Ctrl+S 儲存、Ctrl+Z / Ctrl+Y 復原重做、Delete 刪除</li>
+                <li>支援 Ctrl+S 下載 JSON、Ctrl+Z / Ctrl+Y 復原重做、Delete 刪除</li>
               </ul>
             </section>
           </aside>

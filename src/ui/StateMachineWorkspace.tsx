@@ -325,7 +325,7 @@ export const StateMachineWorkspace = forwardRef<DiagramWorkspaceHandle, StateMac
                 </button>
               </div>
               {savedList.length === 0 ? (
-                <p className="muted-note">尚未儲存任何狀態機排版。請先點擊「Save Layout」。</p>
+                <p className="muted-note">尚未儲存任何狀態機排版。請先點擊「Save to Browser」。</p>
               ) : (
                 <ul className="saved-items-list">
                   {savedList.map((item) => (
