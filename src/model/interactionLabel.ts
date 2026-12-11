@@ -158,6 +158,9 @@ export function getEffectiveGuard(interaction?: AugmentedInteraction): string | 
 }
 
 export function formatTransitionLabelLines(edge: EdgeLike): string[] {
+  // Same rule as Stage 2's formatTransitionLabel: imported original text wins until the transition is
+  // edited (Inspector edits and the interaction dialog both remove sourceText).
+  if (!edge.interaction && edge.sourceText?.trim()) return edge.sourceText.split('\n');
   const interaction = resolveInteraction(edge);
   const triggers = (interaction.condition?.triggers ?? []).map((t) => t.trim()).filter(Boolean);
   const guard = getEffectiveGuard(interaction);
@@ -274,4 +277,46 @@ export function normalizeExternalInteraction(raw: ExternalEdgeInput): AugmentedI
     return createDefaultInteraction(raw.label);
   }
   return undefined;
+}
+const clean = (value: string | undefined) => value?.trim() || undefined;
+const cleanList = (values: readonly string[] | undefined) => (values ?? []).map((v) => v.trim()).filter(Boolean);
+
+/**
+ * Stage 2's `triggers` / `guard` / `effect` (edited in the Inspector) are the authority for the parts
+ * of the interaction they cover. Returns the edge with its interaction brought in line with them, or
+ * the same object when nothing differs. Inherited guards, pre/postcode, signature and PA fields are kept.
+ */
+export function syncInteractionWithUml<E extends TransitionEdge>(edge: E): E {
+  const inter = edge.interaction;
+  if (!inter) return edge;
+  const triggers = cleanList(edge.triggers);
+  const guard = clean(edge.guard);
+  const effect = clean(edge.effect);
+  const sameTriggers = JSON.stringify(triggers) === JSON.stringify(cleanList(inter.condition.triggers));
+  const sameGuard = guard === clean(inter.condition.localGuard);
+  const sameEffect = effect === (clean(inter.behavior.name) ?? clean(inter.behavior.smdName));
+  if (sameTriggers && sameGuard && sameEffect) return edge;
+  const condition = { ...inter.condition, triggers };
+  if (guard) condition.localGuard = guard;
+  else delete condition.localGuard;
+  const behavior = { ...inter.behavior };
+  if (!sameEffect) {
+    // The effect was edited as a whole: it replaces both display names.
+    delete behavior.smdName;
+    if (effect) behavior.name = effect;
+    else delete behavior.name;
+  }
+  return { ...edge, interaction: { ...inter, condition, behavior } };
+}
+
+/** The UML fields mirrored from an interaction (used when a file only carries the interaction). */
+export function umlFieldsFromInteraction(inter: AugmentedInteraction): Pick<TransitionEdge, 'triggers' | 'guard' | 'effect'> {
+  const triggers = cleanList(inter.condition.triggers);
+  const guard = clean(inter.condition.localGuard);
+  const effect = clean(inter.behavior.name) ?? clean(inter.behavior.smdName);
+  return {
+    ...(triggers.length > 0 ? { triggers } : {}),
+    ...(guard ? { guard } : {}),
+    ...(effect ? { effect } : {}),
+  };
 }

@@ -11,6 +11,8 @@ import type {
   LabelStyle,
   TransitionLabelFields,
 } from '../types/transitionLabel';
+import type { TransitionEdge } from '../types/graph';
+import { umlFieldsFromInteraction } from './interactionLabel';
 
 type Raw = Record<string, unknown>;
 
@@ -86,10 +88,19 @@ function labelStyle(value: unknown): LabelStyle {
   });
 }
 
-/** The Group L fields present on a raw edge record (absent fields stay absent). */
-export function transitionLabelFields(raw: Raw): TransitionLabelFields {
-  const out: TransitionLabelFields = {};
-  if (raw.interaction !== undefined) out.interaction = interaction(raw.interaction);
+/**
+ * The Group L fields present on a raw edge record (absent fields stay absent). A record that carries
+ * only an interaction (a Group L file) also gets the mirrored `triggers` / `guard` / `effect`, so the
+ * Inspector shows them and they stay the authority from then on.
+ */
+export function transitionLabelFields(raw: Raw): TransitionLabelFields & Pick<TransitionEdge, 'triggers' | 'guard' | 'effect'> {
+  const out: TransitionLabelFields & Pick<TransitionEdge, 'triggers' | 'guard' | 'effect'> = {};
+  if (raw.interaction !== undefined) {
+    out.interaction = interaction(raw.interaction);
+    if (raw.triggers === undefined && raw.guard === undefined && raw.effect === undefined) {
+      Object.assign(out, umlFieldsFromInteraction(out.interaction));
+    }
+  }
   if (raw.labelDisplayMode !== undefined) out.labelDisplayMode = oneOf(raw.labelDisplayMode, BEHAVIOR_MODES, 'labelDisplayMode');
   if (raw.labelStyle !== undefined) out.labelStyle = labelStyle(raw.labelStyle);
   if (raw.labelLineBreaks !== undefined) {

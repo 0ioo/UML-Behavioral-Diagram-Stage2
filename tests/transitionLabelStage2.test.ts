@@ -3,14 +3,22 @@
  * (shibawei0115/dynamic-sequence-diagrams, branch feat/merged-transition-label @ d92c82c).
  */
 import { describe, expect, it } from 'vitest';
+import { updateEdge } from '../src/editor/editorActions';
 import { drawEdges } from '../src/editor/geometry';
-import { computeAugmentedLabelLayout, computeLabelWorldPosition, projectToPolyline } from '../src/editor/transitionLabelGeometry';
+import { textWidth } from '../src/editor/umlGeometry';
+import {
+  computeAugmentedLabelLayout,
+  computeLabelWorldPosition,
+  projectToPolyline,
+  wrapLabelLines,
+} from '../src/editor/transitionLabelGeometry';
 import {
   DEFAULT_LABEL_STYLE,
   formatTransitionLabelLines,
   formatTransitionLabelText,
   hasAugmentedLabel,
   resolveInteraction,
+  syncInteractionWithUml,
 } from '../src/model/interactionLabel';
 import { exportDocument, loadSavedDocument } from '../src/model/serialization';
 import { projectVisibleGraph } from '../src/model/visibleProjection';
@@ -183,5 +191,87 @@ describe('a dragged Stage 2 label', () => {
     expect(drawn.labelBox!.width).toBeLessThan(80);
     const layout = computeAugmentedLabelLayout(graph.edges[0], drawn.points)!;
     expect(layout.box).toEqual(drawn.labelBox);
+  });
+});
+
+/* ---- Review of PR #6 (OoltaeroO): three reported cases ---- */
+
+describe('review 1: Inspector and canvas show the same condition', () => {
+  const withGuard = (): StateMachineDocument => {
+    const doc = sampleDoc();
+    // As saved by Group L: only the structured interaction.
+    const json = JSON.parse(exportDocument(doc));
+    json.edges[0].interaction = { condition: { triggers: ['go'], localGuard: 'before' }, wrapper: {}, behavior: { name: 'run' } };
+    return loadSavedDocument(JSON.stringify(json));
+  };
+  /** What the workspace does after any change: Inspector edit, then sync. */
+  const inspect = (doc: StateMachineDocument, patch: Parameters<typeof updateEdge>[2]) => {
+    const next = updateEdge(doc, doc.edges[0].id, patch);
+    return { ...next, edges: next.edges.map((e) => syncInteractionWithUml(e)) };
+  };
+
+  it('a loaded interaction is mirrored into triggers / guard / effect for the Inspector', () => {
+    expect(withGuard().edges[0]).toMatchObject({ triggers: ['go'], guard: 'before', effect: 'run' });
+  });
+
+  it('changing the Guard in the Inspector changes the label, also after save and reopen', () => {
+    const edited = inspect(withGuard(), { guard: 'after' });
+    expect(formatTransitionLabelText(edited.edges[0])).toBe('go [after] / run');
+    const reopened = loadSavedDocument(exportDocument(edited));
+    expect(formatTransitionLabelText(reopened.edges[0])).toBe('go [after] / run');
+  });
+
+  it('clearing the Guard removes it from the label, also after save and reopen', () => {
+    const cleared = inspect(withGuard(), { guard: undefined });
+    expect(formatTransitionLabelText(cleared.edges[0])).toBe('go / run');
+    const reopened = loadSavedDocument(exportDocument(cleared));
+    expect(formatTransitionLabelText(reopened.edges[0])).toBe('go / run');
+  });
+
+  it('clearing everything in the Inspector clears the label parts too', () => {
+    const cleared = inspect(withGuard(), { triggers: undefined, guard: undefined, effect: undefined });
+    expect(formatTransitionLabelLines(cleared.edges[0])).toEqual([]);
+  });
+
+  it('keeps inherited guards, pre/postcode and signature when the Inspector edits a part', () => {
+    const edge: TransitionEdge = {
+      id: 'e', source: 'a', target: 'b', waypoints: [], triggers: ['go'], guard: 'g', effect: 'run',
+      interaction: {
+        condition: { triggers: ['go'], localGuard: 'g', inheritedGuards: ['ready'] },
+        wrapper: { precode: 'i = 0' },
+        behavior: { name: 'run', signature: 'A.run()' },
+      },
+    };
+    const synced = syncInteractionWithUml({ ...edge, guard: 'h' });
+    expect(synced.interaction).toEqual({
+      condition: { triggers: ['go'], localGuard: 'h', inheritedGuards: ['ready'] },
+      wrapper: { precode: 'i = 0' },
+      behavior: { name: 'run', signature: 'A.run()' },
+    });
+    expect(syncInteractionWithUml(edge)).toBe(edge);
+  });
+});
+
+describe('review 2: formatting a label keeps the imported original text', () => {
+  it('shows sourceText after only the font size is changed', () => {
+    const doc = sampleDoc();
+    doc.edges[0] = { ...doc.edges[0], sourceText: '自訂中文標籤', triggers: ['start'], effect: 'run', labelStyle: { fontSize: 16 } };
+    const drawn = drawEdges(projectVisibleGraph(doc)).find((d) => d.edge.id === doc.edges[0].id)!;
+    expect(drawn.labelStyle?.fontSize).toBe(16);
+    expect(drawn.labelLines).toEqual(['自訂中文標籤']);
+  });
+});
+
+describe('review 3: CJK labels wrap inside the box', () => {
+  it('wraps by measured width', () => {
+    const lines = wrapLabelLines(['一二三四五六七八九十'], 90, 22);
+    expect(lines.length).toBeGreaterThan(1);
+    for (const line of lines) expect(textWidth(line, 22)).toBeLessThanOrEqual(90 - 12);
+    expect(lines.join('')).toBe('一二三四五六七八九十');
+  });
+
+  it('prefers breaking at spaces and keeps indentation', () => {
+    expect(wrapLabelLines(['alpha beta gamma'], 100, 12)).toEqual(['alpha beta', 'gamma']);
+    expect(wrapLabelLines(['    Run'], 220, 12)).toEqual(['    Run']);
   });
 });

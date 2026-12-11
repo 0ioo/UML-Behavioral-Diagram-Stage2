@@ -12,6 +12,7 @@ import {
 } from '../model/interactionLabel';
 import type { Point, VisibleEdge } from '../types/graph';
 import type { LabelAnchor, LabelStyle } from '../types/transitionLabel';
+import { textWidth } from './umlGeometry';
 
 export interface AugmentedLabelLayout {
   lines: string[];
@@ -58,18 +59,38 @@ export function computeLabelWorldPosition(
   return { x: points[points.length - 1].x, y: points[points.length - 1].y + normalOffset };
 }
 
-/** Wraps lines respecting manual line breaks and an approximate character budget for `boxWidth`. */
+/** Horizontal padding inside the label box (6px on each side). */
+const LABEL_PADDING = 12;
+
+/**
+ * Wraps lines to the box's inner width, measured with Stage 2's `textWidth` so CJK text (full
+ * em width) wraps as well as Latin text. Breaks at spaces when possible, otherwise between
+ * characters; explicit "\n" breaks are kept.
+ */
 export function wrapLabelLines(lines: string[], boxWidth: number, fontSize: number): string[] {
-  const approxCharWidth = Math.max(6, fontSize * 0.58);
-  const maxChars = Math.max(10, Math.floor((boxWidth - 12) / approxCharWidth));
+  const maxWidth = Math.max(fontSize, boxWidth - LABEL_PADDING);
   const result: string[] = [];
   for (const rawLine of lines) {
     for (const para of rawLine.split('\n')) {
-      if (para.length <= maxChars) {
-        result.push(para);
-        continue;
+      let current = '';
+      for (const token of para.split(/(\s+)/).filter((t) => t !== '')) {
+        if (textWidth(current + token, fontSize) <= maxWidth) {
+          current += token;
+          continue;
+        }
+        if (current.trim()) result.push(current.trimEnd());
+        current = '';
+        if (/^\s+$/.test(token)) continue;
+        // A token wider than the box is split between characters.
+        for (const ch of token) {
+          if (current && textWidth(current + ch, fontSize) > maxWidth) {
+            result.push(current);
+            current = '';
+          }
+          current += ch;
+        }
       }
-      for (let start = 0; start < para.length; start += maxChars) result.push(para.slice(start, start + maxChars));
+      result.push(current);
     }
   }
   return result;
@@ -118,8 +139,8 @@ export function computeAugmentedLabelLayout(edge: VisibleEdge, points: Point[]):
   if (lines.length === 0 || lines.every((line) => !line.trim())) return null;
   if (edge.labelStyle?.boxWidth === undefined) {
     // No width chosen yet (e.g. a Stage 2 label that was just dragged): fit the text, up to the default.
-    const longest = Math.max(...lines.map((line) => line.length));
-    style.boxWidth = Math.min(style.boxWidth, Math.max(40, Math.ceil(longest * Math.max(6, style.fontSize * 0.58)) + 14));
+    const widest = Math.max(...lines.map((line) => textWidth(line, style.fontSize)));
+    style.boxWidth = Math.min(style.boxWidth, Math.max(40, Math.ceil(widest) + LABEL_PADDING + 2));
   }
   const anchor = clampLabelAnchor(edge.labelAnchor ?? DEFAULT_LABEL_ANCHOR);
   const pos = computeLabelWorldPosition(points, anchor.t, anchor.normalOffset);

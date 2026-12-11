@@ -7,7 +7,7 @@
  * `.context-menu`), double-click to edit, dragging a label along its transition, and the dialogs.
  * It uses only the public API of useDiagramInteraction, so that shared hook is unchanged.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { MouseEvent, PointerEvent, ReactNode } from 'react';
 import { drawEdges } from '../editor/geometry';
 import { projectToPolyline } from '../editor/transitionLabelGeometry';
@@ -20,6 +20,7 @@ import {
   getAvailableBehaviorModes,
   getEffectiveBehaviorMode,
   resolveInteraction,
+  syncInteractionWithUml,
 } from '../model/interactionLabel';
 import type { Point, StateMachineDocument, TransitionEdge, VisibleEdge } from '../types/graph';
 import type { AugmentedInteraction, BehaviorRepresentationKind, LabelLineBreak, LabelStyle } from '../types/transitionLabel';
@@ -98,6 +99,13 @@ export function useTransitionLabels({ doc, setDoc, editor, notify, isModifying }
   }, [menu]);
 
   useEffect(() => () => drag.current?.(), []);
+
+  // Inspector edits change triggers / guard / effect: bring the interaction in line before paint,
+  // so the canvas, print/PDF output and the saved file all agree with the Inspector.
+  useLayoutEffect(() => {
+    if (!doc || !doc.edges.some((e) => syncInteractionWithUml(e) !== e)) return;
+    setDoc((prev) => (prev ? { ...prev, edges: prev.edges.map((e) => syncInteractionWithUml(e)) } : prev));
+  }, [doc, setDoc]);
 
   // Every way of opening another document (and Escape) clears the selection: close the label UI too.
   useEffect(() => {
