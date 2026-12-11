@@ -423,6 +423,18 @@ button:disabled {
   transition: background 0.15s, border-color 0.15s, color 0.15s;
 }
 
+@media (max-width: 1390px) {
+  .app-header .diagram-tabs {
+    order: 1;
+    width: 100%;
+    flex-wrap: wrap;
+  }
+
+  .app-header .header-actions {
+    margin-left: auto;
+  }
+}
+
 .diagram-tab:hover {
   background: rgba(51, 65, 85, 0.9);
   color: #ffffff;

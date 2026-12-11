@@ -7,12 +7,12 @@
 ## 核心功能一覽
 
 ### 統一外殼與共用功能
-- **三圖即時切換（零 `<iframe>`）**：頂部頁籤隨時切換 **State Machine**、**Sequence**、**Activity**，保留未儲存編輯與視角，並隔離鍵盤快捷鍵（`Delete`、`Escape`、`Ctrl+Z`、`Ctrl+S` 只作用於目前分頁）。
-- **全域 Smart Open（`Open File (Smart)`）**：在頂部直接開啟任意 `.json` 或 `.smd.json`，自動依 `format` 標頭或結構特徵辨識圖種、自動切換至對應分頁並載入。
+- **圖表即時切換（零 `<iframe>`）**：頂部頁籤隨時切換 **State Machine**、**Sequence**、**Activity** 與 **BDD**，保留未儲存編輯與視角，並隔離鍵盤快捷鍵（`Delete`、`Escape`、`Ctrl+Z`、`Ctrl+S` 只作用於目前分頁）。
+- **全域 Smart Open（`Open File (Smart)`）**：在頂部直接開啟任意 `.json` 或 `.smd.json`，自動依 `format` 標頭或結構特徵辨識圖種、自動切換至對應分頁並載入。BDD 檔案使用自己的格式標頭。
 - **一致操作體驗**：三種圖表皆支援瀏覽器 `Save to Browser` / `開啟瀏覽器存檔`、`Open JSON`、`Save JSON`（三圖統一支援 `Ctrl+S` / `Cmd+S` 直接下載目前分頁 JSON）、`Export SVG`、`Auto Layout` 以及縮放（`−` / `%` / `+` / `Fit to View`）。
 - **Process Algebra 基礎預留**：統一存檔 `format`/`version` 標頭，並於節點／訊息保留 `interaction` 欄位與文件層級 `meta.source`。
 
-### 三種圖表工作區
+### UML 行為圖工作區
 1. **State Machine Diagram（Groups M&N）**：
    - 8 組內建範例（含 Group M 演算法基準與 Group N UML 2.5 範例）、LR/TB 雙向 Sugiyama 排版。
    - 支援 14 種 UML 元件（含 10 種偽狀態）、複合狀態、正交並行區域、右鍵收合／展開、右側 Inspector 屬性編輯與非阻斷 UML 2.5.1 即時診斷。
@@ -23,6 +23,16 @@
    - 34 組內建範例（4 組圖資料＋30 組程序代數範例）與隨機圖產生器。
    - 支援泳道感知 Sugiyama 智慧排版與 PrettyAD 結構化排版、17 種 UML 節點符號、Pin、可中斷／結構化區域、註解、程序代數對話框、Undo/Redo 與 JSON/SVG/PNG 匯出。
    - **階層子活動 Subactivity（Group I&P，`julie0128ni/activity_diagram_IP` @ `16ab261`）**：右鍵節點 **Create Subactivity Rooted Here**；右鍵虛線框 **Create Enclosing / Nested Subactivity**、**Modify Subactivity**（橘＝可移除、綠＝可加入、藍＝必須保留，右鍵 **Accept / Reject Update** 或 Esc）、**Remove Subactivity**（保留節點）。驗證單一入口、Fork/Join 不可被切開、巢狀不可部分重疊；破壞子活動的一般編輯會被擋下並還原。子活動存在同一份 Activity JSON 的 `hierarchies` 欄位，與 Undo/Redo、Save to Browser、Save JSON（Ctrl+S）、Smart Open、Export SVG/PNG 共用。範例選單內有「子活動 Subactivity 示範（三層巢狀）」。
+
+---
+
+## 手動繪製 Block Definition Diagram（BDD）
+
+在頂部選擇 **Block Definition Diagram** 頁籤，從空白畫布開始繪圖。
+
+1. 按 **＋ Block**，再點畫布放置 Block。選取 Block 後可在右側修改名稱和 `values` 欄位，也可拖曳移動。
+2. 選好關係類型後按 **＋ 關係**，依序點來源和目標。組合關係先點整體，再點部件。
+3. 用 **Save JSON** 下載。用頁籤內的 **Open BDD JSON** 或頂部的 **Open File (Smart)** 重開。切換頁籤會保留目前的畫布。
 
 ---
 
@@ -75,6 +85,7 @@ py scripts/run_checks.py
 | **State Machine** | 本系統匯出 JSON（`format: "state-machine-diagram"` / `schemaVersion: "1.0" | "1.1"`）、Group M 外部邏輯圖 JSON、Group N `*.smd.json`（`0.1.0-draft`） |
 | **Sequence** | 本系統匯出 JSON（`format: "sequence-diagram"`）、J&K `LayoutModel` / `RawDiagram` JSON、Pretty Sequence（`algebra` + `model.participants`）JSON |
 | **Activity** | Q&T 存檔 JSON（`format: "activity-diagram-layout"` v1 / v2，可含 Group I&P `hierarchies`）、一般泳道活動圖 JSON（連線 `kind` 或 `type: "objectFlow"`）、PrettyAD Diagram Model JSON |
+| **Block Definition（BDD）** | BDD 工作區匯出的 JSON（`format: "block-definition-diagram"` v1） |
 
 ---
 
@@ -95,7 +106,7 @@ UML-Behavioral-Diagram-Stage2/
 │   └── activity-lib/                   # Groups Q&T Activity 引擎（PrettyAD + Sugiyama + 作用域化 editor）
 ├── fixtures/                           # State Machine 8 組內建範例（.json / .smd.json）
 ├── src/
-│   ├── App.tsx                         # Stage 2 統一外殼（三頁籤切換 + 全域 Smart Open）
+│   ├── App.tsx                         # Stage 2 統一外殼（四頁籤切換 + 全域 Smart Open）
 │   ├── shared/                         # 三圖共通契約（diagramContract.ts、download.ts）
 │   ├── ui/                             # StateMachineWorkspace、SequenceWorkspace、ActivityWorkspace 等
 │   ├── model/ & layout/ & editor/      # Groups M&N State Machine 核心引擎
