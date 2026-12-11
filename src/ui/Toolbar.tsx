@@ -12,8 +12,10 @@ export interface ToolbarProps {
   element: ElementChoice;
   direction: LayoutDirection;
   zoomPercent: number;
-  onSelectPreset: (index: number) => void;
   onLoadPreset: (index: number) => void;
+  onNew: () => void;
+  onClose: () => void;
+  onSaveAs: () => void;
   onSaveBrowser: () => void;
   onOpenSavedDrawer: () => void;
   onImportExternal: (file: File) => void;
@@ -38,11 +40,7 @@ export function Toolbar(props: ToolbarProps) {
         <select
           aria-label="狀態機範例"
           value={props.selectedPreset}
-          onChange={(event) => {
-            const idx = Number(event.target.value);
-            props.onSelectPreset(idx);
-            props.onLoadPreset(idx);
-          }}
+          onChange={(event) => props.onLoadPreset(Number(event.target.value))}
         >
           {props.presetNames.map((name, index) => (
             <option key={name} value={index}>
@@ -56,6 +54,8 @@ export function Toolbar(props: ToolbarProps) {
       </div>
 
       <div className="toolbar-group">
+        <button type="button" onClick={props.onNew}>New</button>
+        <button type="button" onClick={props.onClose} disabled={!props.hasDocument}>Close</button>
         <button
           type="button"
           className="btn-accent"
@@ -78,6 +78,7 @@ export function Toolbar(props: ToolbarProps) {
         >
           Save JSON
         </button>
+        <button type="button" onClick={props.onSaveAs} disabled={!props.hasDocument}>Save As...</button>
         <FileButton label="Open JSON" onFile={props.onLoadSaved} title="原樣還原先前儲存的狀態機 JSON 檔案" />
         <button type="button" onClick={props.onExportSvg} disabled={!props.hasDocument} title="匯出獨立 UML SVG 圖片">
           Export SVG

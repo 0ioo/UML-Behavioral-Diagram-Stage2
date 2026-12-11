@@ -1,5 +1,5 @@
 /** The whole state machine editor, adapted for the Stage 2 unified shell. */
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { backend } from '../editor/backend';
 import {
   deleteSavedStateMachine,
@@ -26,10 +26,12 @@ import { DiagnosticsPanel } from './DiagnosticsPanel';
 import { ELEMENT_OPTIONS } from './elementOptions';
 import { Inspector } from './Inspector';
 import { MetricsPanel } from './MetricsPanel';
+import { StateMachineFileDialog } from './StateMachineFileDialog';
 import { Toolbar } from './Toolbar';
 
-const SAVE_FILE_NAME = 'state-machine-layout.json';
 const SVG_FILE_NAME = 'state-machine-diagram.svg';
+
+type FileDialog = { kind: 'replace'; apply: () => void } | { kind: 'save-as' };
 
 export interface StateMachineWorkspaceProps {
   isActive?: boolean;
@@ -50,9 +52,14 @@ export const StateMachineWorkspace = forwardRef<DiagramWorkspaceHandle, StateMac
     const [direction, setDirection] = useState<LayoutDirection>('LR');
     const [savedModalOpen, setSavedModalOpen] = useState(false);
     const [savedList, setSavedList] = useState<SavedStateMachineEntry[]>([]);
+    const [saved, setSaved] = useState<{ doc: StateMachineDocument; name: string } | null>(null);
+    const [fileDialog, setFileDialog] = useState<FileDialog | null>(null);
+    const dirty = doc !== null && (doc !== saved?.doc || docName !== saved.name);
+    const currentDirty = useRef(dirty);
+    useLayoutEffect(() => { currentDirty.current = dirty; }, [dirty]);
 
     const notify = useCallback((text: string) => setStatus({ text, isError: false }), []);
-    const editor = useDiagramInteraction(doc, setDoc, notify, direction, isActive);
+    const editor = useDiagramInteraction(doc, setDoc, notify, direction, isActive && !fileDialog);
     const lastMetrics = useRef<LayoutMetrics | null>(null);
     const didInit = useRef(false);
 
@@ -75,30 +82,45 @@ export const StateMachineWorkspace = forwardRef<DiagramWorkspaceHandle, StateMac
       [],
     );
 
+    const confirmReplacement = useCallback((apply: () => void) => {
+      // A file read may have started before the user edited this document.
+      if (currentDirty.current) setFileDialog({ kind: 'replace', apply });
+      else apply();
+    }, []);
+
+    const showOpened = useCallback((opened: OpenedDocument, message: string) => {
+      setDoc(opened.doc);
+      setComparison(opened.comparison);
+      editor.reset();
+      requestAnimationFrame(() => editor.fitToView(opened.doc));
+      notify(opened.notice ?? message);
+    }, [editor, notify]);
+
     const open = useCallback(
-      (action: string, produce: () => OpenedDocument, nextName?: string) => {
+      (action: string, produce: () => OpenedDocument, nextName: string, isClean = true, afterOpen?: () => void) => {
         try {
           const opened = produce();
-          setDoc(opened.doc);
-          if (nextName) setDocName(sanitizeDiagramName(nextName));
-          setComparison(opened.comparison);
-          editor.reset();
-          requestAnimationFrame(() => editor.fitToView(opened.doc));
-          notify(opened.notice ?? `${action}完成。`);
+          const name = sanitizeDiagramName(nextName);
+          confirmReplacement(() => {
+            setDocName(name);
+            setSaved(isClean ? { doc: opened.doc, name } : null);
+            showOpened(opened, `${action}完成。`);
+            afterOpen?.();
+          });
         } catch (error) {
           fail(action, error);
         }
       },
-      [editor, fail, notify],
+      [confirmReplacement, fail, showOpened],
     );
 
     const [startOpenRequest] = useState(trackLatestRequest);
 
-    const openFile = (action: string, file: File, parse: (text: string) => OpenedDocument) => {
+    const openFile = (action: string, file: File, parse: (text: string) => OpenedDocument, isClean = true) => {
       const isLatest = startOpenRequest();
       file.text().then(
         (text) => {
-          if (isLatest()) open(action, () => parse(text), file.name.replace(/(\.smd)?\.json$/i, ''));
+          if (isLatest()) open(action, () => parse(text), file.name.replace(/(\.smd)?\.json$/i, ''), isClean);
         },
         (error: unknown) => {
           if (isLatest()) fail(action, error);
@@ -110,7 +132,6 @@ export const StateMachineWorkspace = forwardRef<DiagramWorkspaceHandle, StateMac
       (index: number) => {
         startOpenRequest();
         const preset = presets[index] ?? presets[0];
-        setSelectedPreset(index);
         open(
           '載入範例',
           () => {
@@ -118,6 +139,8 @@ export const StateMachineWorkspace = forwardRef<DiagramWorkspaceHandle, StateMac
             return direction === 'TB' && opened.comparison ? runAutoLayout(opened.doc, { direction }) : opened;
           },
           preset.name.replace(/(\.smd)?\.json$/i, ''),
+          true,
+          () => setSelectedPreset(index),
         );
       },
       [direction, open, startOpenRequest],
@@ -128,6 +151,26 @@ export const StateMachineWorkspace = forwardRef<DiagramWorkspaceHandle, StateMac
       didInit.current = true;
       loadPreset(DEFAULT_PRESET_INDEX);
     }, [loadPreset]);
+
+    const newDocument = () => {
+      startOpenRequest();
+      open('建立狀態機', () => ({
+        doc: backend.importExternalGraph({ nodes: [], edges: [] }),
+        comparison: null,
+      }), 'Untitled');
+    };
+
+    const closeDocument = () => {
+      startOpenRequest();
+      confirmReplacement(() => {
+        setDoc(null);
+        setDocName('');
+        setSaved(null);
+        setComparison(null);
+        editor.reset();
+        notify('已關閉狀態機。');
+      });
+    };
 
     // Refit nicely when returning to an active tab after resize/load
     useEffect(() => {
@@ -149,13 +192,7 @@ export const StateMachineWorkspace = forwardRef<DiagramWorkspaceHandle, StateMac
           const baseName = filename.replace(/(\.smd)?\.json$/i, '') || 'imported-state-machine';
           open(
             'Smart Open 匯入狀態機',
-            () => {
-              const parsed = JSON.parse(text) as { layoutApplied?: unknown; schemaVersion?: unknown };
-              if (parsed.layoutApplied === true && (parsed.schemaVersion === '1.0' || parsed.schemaVersion === '1.1')) {
-                return openSavedDocument(text);
-              }
-              return openExternalGraph(text, { direction });
-            },
+            () => openExternalGraph(text, { direction }),
             baseName,
           );
         },
@@ -170,6 +207,8 @@ export const StateMachineWorkspace = forwardRef<DiagramWorkspaceHandle, StateMac
       if (!doc) return;
       try {
         const entry = saveStateMachineLayout(docName, doc);
+        setDocName(entry.name);
+        setSaved({ doc, name: entry.name });
         notify(`已儲存「${entry.name}」至瀏覽器 (${new Date(entry.savedAt).toLocaleTimeString()})。`);
       } catch (error) {
         fail('瀏覽器儲存', error);
@@ -182,19 +221,19 @@ export const StateMachineWorkspace = forwardRef<DiagramWorkspaceHandle, StateMac
     };
 
     const handleLoadBrowserEntry = (name: string) => {
+      startOpenRequest();
       try {
         const loaded = loadStateMachineLayout(name);
         if (!loaded) {
           fail('讀取瀏覽器存檔', new Error(`找不到存檔「${name}」`));
           return;
         }
-        setDoc(loaded);
-        setDocName(name);
-        setComparison(null);
-        editor.reset();
-        requestAnimationFrame(() => editor.fitToView(loaded));
         setSavedModalOpen(false);
-        notify(`已從瀏覽器原樣還原「${name}」（未重新排版）。`);
+        open('讀取瀏覽器存檔', () => ({
+          doc: loaded,
+          comparison: null,
+          notice: `已從瀏覽器原樣還原「${name}」（未重新排版）。`,
+        }), name);
       } catch (error) {
         fail('讀取瀏覽器存檔', error);
       }
@@ -205,11 +244,51 @@ export const StateMachineWorkspace = forwardRef<DiagramWorkspaceHandle, StateMac
       setSavedList(listSavedStateMachines());
     };
 
-    const save = () => {
+    const save = (name = docName) => {
+      if (!doc) return '沒有可儲存的狀態機。';
+      const safeName = sanitizeDiagramName(name);
+      const filename = `${safeName}.json`;
+      try {
+        downloadFile(filename, backend.exportDocument({
+          ...doc,
+          meta: { ...doc.meta, name: safeName },
+        }), 'application/json');
+        setDocName(safeName);
+        setSaved({ doc, name: safeName });
+        notify(`已匯出 ${filename}。`);
+        return undefined;
+      } catch (error) {
+        fail('儲存 JSON', error);
+        return error instanceof Error ? error.message : String(error);
+      }
+    };
+
+    const submitFileDialog = (value: string) => {
+      if (!fileDialog) return;
+      if (fileDialog.kind === 'save-as') {
+        const name = value.trim().replace(/\.json$/i, '');
+        if (!name.trim()) return '請輸入新檔名。';
+        const normalized = sanitizeDiagramName(name).toLowerCase();
+        if (normalized === sanitizeDiagramName(docName).toLowerCase() || normalized === saved?.name.toLowerCase()) {
+          return '請為另存的新檔輸入不同的檔名。';
+        }
+        const error = save(name);
+        if (error) return error;
+      } else {
+        const error = save();
+        if (error) return error;
+        fileDialog.apply();
+      }
+      setFileDialog(null);
+    };
+
+    const autoLayout = () => {
       if (!doc) return;
-      const filename = `${sanitizeDiagramName(docName) || SAVE_FILE_NAME.replace('.json', '')}.json`;
-      downloadFile(filename, backend.exportDocument(doc), 'application/json');
-      notify(`已匯出 ${filename}。`);
+      try {
+        showOpened(runAutoLayout(doc, { direction }), '自動排版完成。');
+      } catch (error) {
+        fail('自動排版', error);
+      }
     };
 
     const exportImage = async () => {
@@ -245,17 +324,19 @@ export const StateMachineWorkspace = forwardRef<DiagramWorkspaceHandle, StateMac
           element={editor.element}
           direction={direction}
           zoomPercent={Math.round(editor.viewport.scale * 100)}
-          onSelectPreset={setSelectedPreset}
           onLoadPreset={loadPreset}
+          onNew={newDocument}
+          onClose={closeDocument}
+          onSaveAs={() => setFileDialog({ kind: 'save-as' })}
           onSaveBrowser={handleSaveBrowser}
           onOpenSavedDrawer={handleOpenSavedDrawer}
           onImportExternal={(file) =>
-            openFile('匯入外部 JSON', file, (text) => openExternalGraph(text, { direction }))
+            openFile('匯入外部 JSON', file, (text) => openExternalGraph(text, { direction }), false)
           }
-          onSave={save}
+          onSave={() => { if (!fileDialog) save(); }}
           onLoadSaved={(file) => openFile('載入儲存檔', file, openSavedDocument)}
           onExportSvg={exportImage}
-          onAutoLayout={() => doc && open('自動排版', () => runAutoLayout(doc, { direction }))}
+          onAutoLayout={autoLayout}
           onFitView={() => doc && editor.fitToView(doc)}
           onZoomIn={() => editor.zoomBy(1.2)}
           onZoomOut={() => editor.zoomBy(1 / 1.2)}
@@ -274,7 +355,7 @@ export const StateMachineWorkspace = forwardRef<DiagramWorkspaceHandle, StateMac
               pendingSource={editor.pendingSource}
               handlers={editor.handlers}
             />
-            {!doc && <p className="canvas-hint">載入範例或匯入外部 JSON 開始</p>}
+            {!doc && <p className="canvas-hint">建立新圖、開啟 JSON 或載入範例</p>}
             {editor.menu && (
               <div className="context-menu" role="menu" style={{ left: editor.menu.x, top: editor.menu.y }}>
                 <button type="button" role="menuitem" onClick={editor.runMenuAction}>
@@ -285,7 +366,7 @@ export const StateMachineWorkspace = forwardRef<DiagramWorkspaceHandle, StateMac
           </section>
           <div className="side-panel">
             <section className="panel-card">
-              <h2>狀態機文件</h2>
+              <h2>狀態機文件{dirty && <span aria-label="有未儲存的變更"> *</span>}</h2>
               <label className="inline-field">
                 <span>名稱</span>
                 <input
@@ -293,6 +374,7 @@ export const StateMachineWorkspace = forwardRef<DiagramWorkspaceHandle, StateMac
                   value={docName}
                   onChange={(e) => setDocName(e.target.value)}
                   spellCheck={false}
+                  disabled={!doc}
                 />
               </label>
             </section>
@@ -314,6 +396,20 @@ export const StateMachineWorkspace = forwardRef<DiagramWorkspaceHandle, StateMac
           </span>
           <span className="mode-hint">{modeHint}</span>
         </footer>
+
+        {isActive && fileDialog && (
+          <StateMachineFileDialog
+            key={fileDialog.kind}
+            kind={fileDialog.kind}
+            name={fileDialog.kind === 'save-as' ? `${sanitizeDiagramName(docName).slice(0, 59)}-copy` : docName}
+            onCancel={() => setFileDialog(null)}
+            onSubmit={submitFileDialog}
+            onDiscard={() => {
+              if (fileDialog.kind === 'replace') fileDialog.apply();
+              setFileDialog(null);
+            }}
+          />
+        )}
 
         {savedModalOpen && (
           <div className="unified-modal-backdrop" role="dialog" aria-modal="true" aria-label="開啟已儲存的狀態機">
