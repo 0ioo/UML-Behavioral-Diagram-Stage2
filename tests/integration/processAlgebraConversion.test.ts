@@ -119,6 +119,27 @@ describe('Process Algebra in the unified workspace', () => {
     expect(shared).toMatchObject({ guard: 'allowed', effect: 'finish(); prepare()' });
   });
 
+it('keeps the next pre outside a trailing line comment in the previous post', () => {
+    const source = 'System = (-, post["completed++ // record completion;"], name[First]) . (-, pre["started++"], name[Second]) . C';
+    const converted = convertDiagram({ ...project, source }, 'activity', 'state-machine');
+    const output = backend.loadSavedDocument(converted.file);
+    const reopened = backend.loadSavedDocument(backend.exportDocument(output));
+    const first = reopened.nodes.find((node) => node.label === 'First')!;
+    const second = reopened.nodes.find((node) => node.label === 'Second')!;
+    const shared = reopened.edges.find((edge) => edge.source === first.id && edge.target === second.id)!;
+    expect(shared.effect).toBe('completed++ // record completion;\n; started++');
+  });
+
+  it('retains the post of a terminating submachine without adding a continuation', () => {
+    const source = 'StopWork = DoWork . 0\nSystem = (-, pre["begin()"] post["finish()"], name[StopCall], behavior[ref StopWork]) . C';
+    const converted = convertDiagram({ ...project, source }, 'activity', 'state-machine');
+    const output = backend.loadSavedDocument(converted.file);
+    const call = output.nodes.find((node) => node.label === 'StopCall')!;
+    expect(call).toMatchObject({ umlKind: 'submachine', behaviors: { exit: ['finish()'] } });
+    expect(output.edges).toContainEqual(expect.objectContaining({ target: call.id, effect: 'begin()' }));
+    expect(output.edges.some((edge) => edge.source === call.id)).toBe(false);
+  });
+
   it('keeps a named process as a reference and places it before its continuation', () => {
     const source = 'Prepare = i1 . C\nOrderPreparation = ref Prepare >> (i3 . C)';
     const result = JSON.parse(convertDiagram({ ...project, source }, 'state-machine', 'sequence').file);
