@@ -11,6 +11,7 @@ import {
 } from '../editor/browserStorage';
 import { DiagramCanvas } from '../editor/DiagramCanvas';
 import type { OutputAction, OutputScope } from '../editor/diagramOutput';
+import type { Viewport } from '../editor/geometry';
 import { openPreset, presets } from '../editor/presets';
 import {
   openExternalGraph,
@@ -19,21 +20,29 @@ import {
   trackLatestRequest,
   type OpenedDocument,
 } from '../editor/session';
+import { projectSubmachine } from '../editor/submachineOutput';
 import { useDiagramInteraction } from '../editor/useDiagramInteraction';
 import type { DiagramWorkspaceHandle } from '../shared/diagramContract';
 import { downloadFile } from '../shared/download';
-import type { LayoutComparison, LayoutDirection, LayoutMetrics, StateMachineDocument } from '../types/graph';
+import type { LayoutComparison, LayoutDirection, LayoutMetrics, StateMachineDocument, VisibleGraph } from '../types/graph';
 import { DiagnosticsPanel } from './DiagnosticsPanel';
 import { ELEMENT_OPTIONS } from './elementOptions';
 import { Inspector } from './Inspector';
 import { MetricsPanel } from './MetricsPanel';
 import { StateMachineFileDialog } from './StateMachineFileDialog';
 import { StateMachineOutputDialog } from './StateMachineOutputDialog';
+import { StateMachineRegionMenu } from './StateMachineRegionMenu';
 import { Toolbar } from './Toolbar';
 
 const SVG_FILE_NAME = 'state-machine-diagram.svg';
 
 type FileDialog = { kind: 'replace'; apply: () => void } | { kind: 'save-as' } | { kind: 'output'; action: OutputAction };
+
+interface OutputRequest {
+  graph: VisibleGraph;
+  suffix: string;
+  view?: { viewport: Viewport; width: number; height: number };
+}
 
 export interface StateMachineWorkspaceProps {
   isActive?: boolean;
@@ -307,17 +316,14 @@ export const StateMachineWorkspace = forwardRef<DiagramWorkspaceHandle, StateMac
       }
     };
 
-    const outputDiagram = async (action: OutputAction, scope: OutputScope) => {
-      setFileDialog(null);
-      const canvas = editor.svgRef.current;
-      if (!doc || !canvas || outputBusy) return;
-      const { width, height } = canvas.getBoundingClientRect();
-      const { graph, viewport } = editor;
-      const filename = `${sanitizeDiagramName(docName)}-${scope === 'entire' ? 'entire' : 'current-view'}`;
+    const runOutput = async (action: OutputAction, request: () => OutputRequest) => {
+      if (outputBusy) return;
       setOutputBusy(true);
       try {
+        const { graph, suffix, view } = request();
+        const filename = `${sanitizeDiagramName(docName)}-${suffix}`;
         const { prepareOutputDrawing, printDrawing, viewportBounds } = await import('../editor/diagramOutput');
-        const bounds = scope === 'current' ? viewportBounds(viewport, width, height) : undefined;
+        const bounds = view ? viewportBounds(view.viewport, view.width, view.height) : undefined;
         const drawing = prepareOutputDrawing(graph, bounds);
         if (action === 'print') {
           await printDrawing(drawing, filename);
@@ -332,6 +338,29 @@ export const StateMachineWorkspace = forwardRef<DiagramWorkspaceHandle, StateMac
       } finally {
         setOutputBusy(false);
       }
+    };
+
+    const outputDiagram = (action: OutputAction, scope: OutputScope) => {
+      setFileDialog(null);
+      const canvas = editor.svgRef.current;
+      if (!doc || !canvas) return;
+      const { width, height } = canvas.getBoundingClientRect();
+      const { graph, viewport } = editor;
+      return runOutput(action, () => ({
+        graph,
+        suffix: scope === 'entire' ? 'entire' : 'current-view',
+        view: scope === 'current' ? { viewport, width, height } : undefined,
+      }));
+    };
+
+    const outputSubmachine = (action: OutputAction) => {
+      if (!doc || !editor.menu) return;
+      const { outputRegionId } = editor.menu;
+      editor.dismissMenu();
+      return runOutput(action, () => {
+        const { graph, name } = projectSubmachine(doc, outputRegionId);
+        return { graph, suffix: `submachine-${sanitizeDiagramName(name)}` };
+      });
     };
 
     const elementName = ELEMENT_OPTIONS.find((option) => option.value === editor.element)?.label;
@@ -390,11 +419,13 @@ export const StateMachineWorkspace = forwardRef<DiagramWorkspaceHandle, StateMac
             />
             {!doc && <p className="canvas-hint">建立新圖、開啟 JSON 或載入範例</p>}
             {editor.menu && (
-              <div className="context-menu" role="menu" style={{ left: editor.menu.x, top: editor.menu.y }}>
-                <button type="button" role="menuitem" onClick={editor.runMenuAction}>
-                  {editor.menu.collapse ? 'Collapse Region' : 'Expand Region'}
-                </button>
-              </div>
+              <StateMachineRegionMenu
+                menu={editor.menu}
+                onToggle={editor.runMenuAction}
+                onOutput={(action) => void outputSubmachine(action)}
+                onDismiss={editor.dismissMenu}
+                outputBusy={outputBusy}
+              />
             )}
           </section>
           <div className="side-panel">

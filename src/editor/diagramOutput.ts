@@ -9,8 +9,10 @@ export type OutputAction = 'print' | 'pdf';
 export interface OutputDrawing {
   svg: SVGSVGElement;
   bounds: Box;
-  nonAsciiLabels: { text: SVGTextElement; bounds: Box; fontFamily: string }[];
+  nonAsciiLabels: { text: SVGTextElement; bounds: Box; typography: [string, string][] }[];
 }
+
+const inheritedTextStyles = ['font-family', 'font-size', 'font-weight', 'font-style', 'text-anchor', 'dominant-baseline', 'fill'];
 
 export function viewportBounds(view: Viewport, width: number, height: number): Box {
   if (width <= 0 || height <= 0) throw new Error('目前的畫布無法輸出。');
@@ -85,8 +87,11 @@ export function prepareOutputDrawing(graph: VisibleGraph, crop?: Box): OutputDra
       if (crop && box && !overlaps(pad(box, shape.hasAttribute('marker-end') ? 18 : 2), crop)) {
         outside.push(shape);
       } else if (nonAscii && box) {
+        const style = getComputedStyle(shape);
         nonAsciiLabels.push({
-          text: shape, bounds: pad(box, 2), fontFamily: getComputedStyle(shape).fontFamily,
+          text: shape,
+          bounds: pad(box, 2),
+          typography: inheritedTextStyles.map((property) => [property, style.getPropertyValue(property)]),
         });
       }
     }

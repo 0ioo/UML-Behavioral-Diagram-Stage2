@@ -35,6 +35,7 @@ export interface ContextMenu {
   x: number;
   y: number;
   regionId: string;
+  outputRegionId: string;
   collapse: boolean;
 }
 
@@ -328,7 +329,7 @@ export function useDiagramInteraction(
       // A parallel region is not collapsed on its own: its composite state is.
       const region = doc?.regions.find((item) => item.id === regionId);
       const target = region?.role === 'orthogonal-region' ? (region.parentId ?? regionId) : regionId;
-      setMenu({ ...canvasPoint(event), regionId: target, collapse: true });
+      setMenu({ ...canvasPoint(event), regionId: target, outputRegionId: regionId, collapse: true });
     },
 
     onRegionPointerDown(event, regionId) {
@@ -376,9 +377,10 @@ export function useDiagramInteraction(
     onNodeContextMenu(event, node) {
       event.preventDefault();
       event.stopPropagation();
+      const regionId = node.sourceRegionId ?? node.id;
       setMenu(
         node.kind === 'collapsed-region'
-          ? { ...canvasPoint(event), regionId: node.sourceRegionId ?? node.id, collapse: false }
+          ? { ...canvasPoint(event), regionId, outputRegionId: regionId, collapse: false }
           : null,
       );
     },
@@ -442,6 +444,7 @@ export function useDiagramInteraction(
     selection,
     setSelection,
     menu,
+    dismissMenu: () => setMenu(null),
     toggleCollapse,
     runMenuAction,
     remove,

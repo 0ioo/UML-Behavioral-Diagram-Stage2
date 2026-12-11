@@ -2,7 +2,7 @@ import { jsPDF } from 'jspdf';
 import 'svg2pdf.js';
 import { fitOutputPage, SVG_NS, type OutputDrawing } from './diagramOutput';
 
-async function rasterizeLabel({ text, bounds, fontFamily }: OutputDrawing['nonAsciiLabels'][number]) {
+async function rasterizeLabel({ text, bounds, typography }: OutputDrawing['nonAsciiLabels'][number]) {
   // Use the browser's fonts for labels the built-in PDF font cannot encode.
   const source = document.createElementNS(SVG_NS, 'svg');
   source.setAttribute('viewBox', `${bounds.x} ${bounds.y} ${bounds.width} ${bounds.height}`);
@@ -12,7 +12,7 @@ async function rasterizeLabel({ text, bounds, fontFamily }: OutputDrawing['nonAs
   source.setAttribute('width', String(width));
   source.setAttribute('height', String(height));
   const label = text.cloneNode(true) as SVGTextElement;
-  label.setAttribute('font-family', fontFamily);
+  for (const [name, value] of typography) label.setAttribute(name, value);
   source.append(label);
 
   const url = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(source)], { type: 'image/svg+xml' }));

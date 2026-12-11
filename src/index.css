@@ -123,6 +123,20 @@ button:disabled {
   background: #eef2ff;
 }
 
+.state-machine-region-menu {
+  max-width: 100%;
+}
+
+.state-machine-region-menu button {
+  white-space: normal;
+}
+
+.state-machine-region-menu hr {
+  border: 0;
+  border-top: 1px solid #e5e7eb;
+  margin: 0.25rem;
+}
+
 /* Diagram */
 
 .diagram-canvas {
