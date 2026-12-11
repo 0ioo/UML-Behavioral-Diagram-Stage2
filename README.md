@@ -59,6 +59,15 @@ py scripts/run_checks.py
 
 ---
 
+### F&O 階層式狀態機
+
+- 在 State Machine 畫布右鍵點擊狀態，選擇 **Create Submachine Rooted Here**。右鍵點擊區域可建立 **Create Enclosing Submachine** 或 **Create Nested Submachine**。
+- 在已展開的子機器右鍵選擇 **Modify Submachine**。點擊綠色可加入、紅色可移除的成員。藍色成員須保留。右鍵點擊同一邊界後，可用 **Accept Update** 驗證並下載新版 JSON，或用 **Reject Update** 捨棄提案。
+- 入口與 PA 同步狀態存在 `metadata.task2Hierarchy`。舊 F&O v1.0 存檔可由 **Open File (Smart)** 原樣開啟。改動後的 `pending` 狀態可透過 `regionValidation.exportForPa` 讀取，並取得父子、成員及跨界 Transition ID。
+- UML 正交泳道仍隸屬於原來的 Composite。若整體包覆會涉及直接連到 Composite 的 UML transition，驗證器會保守排除該區域或回報診斷。將 Composite 級 transition 映射為內部頂點，以及完整的 PA 轉譯，需由相關組別協議。
+
+原始功能與分工見 [F&O PR #8](https://github.com/yyyunx/hierarchical-state-machine-diagrams/pull/8)。原始測試與班級回歸測試在 `tests/`。執行 `npm ci` 和 `npm run build` 後，透過可由 Node 載入的 `playwright-core` 與 Microsoft Edge 執行 `node tests/browser/o3-modification.mjs` 及 `node tests/browser/stage2-regression.mjs`。若設定 `FO_BROWSER_EVIDENCE`，兩個腳本會把驗收畫面寫入指定目錄。
+
 ## Smart Open 支援檔案格式
 
 | 圖表類型 | 支援的 JSON 格式 |

@@ -667,3 +667,63 @@ button:disabled {
   display: flex;
   gap: 0.35rem;
 }
+
+.modification-legend {
+  position: absolute;
+  top: 0.5rem;
+  left: 0.5rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0.35rem;
+  list-style: none;
+  font-size: 0.8rem;
+  pointer-events: none;
+}
+
+.modification-legend li {
+  padding: 0.2rem 0.45rem;
+  border: 1px solid var(--eligibility-stroke, #374151);
+  border-radius: 4px;
+  background: var(--eligibility-fill, #fff);
+}
+
+.eligibility-removable {
+  --eligibility-fill: #fee2e2;
+  --eligibility-stroke: #b91c1c;
+}
+
+.eligibility-addable {
+  --eligibility-fill: #dcfce7;
+  --eligibility-stroke: #166534;
+}
+
+.eligibility-fixed {
+  --eligibility-fill: #dbeafe;
+  --eligibility-stroke: #1d4ed8;
+}
+
+.node.state[data-eligibility] {
+  cursor: pointer;
+}
+
+.node.state:is(.eligibility-removable, .eligibility-addable, .eligibility-fixed) .shape {
+  fill: var(--eligibility-fill);
+  stroke: var(--eligibility-stroke);
+}
+
+.context-menu-divider {
+  margin: 0.25rem 0;
+  border-top: 1px solid #d1d5db;
+}
+
+.region-outline-active {
+  stroke: #c2410c;
+  stroke-width: 2.5;
+}
+
+.region.selected .region-outline {
+  stroke: #2563eb;
+  stroke-width: 3;
+}
