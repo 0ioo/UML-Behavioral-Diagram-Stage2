@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import sample from '../../fixtures/rs-order-conversion.smd.json';
 import { convertDiagram, type ConvertibleDiagramKind } from '../../src/conversion/convertDiagram';
 import { backend } from '../../src/editor/backend';
+import { formatTransitionLabel } from '../../src/editor/umlGeometry';
+import { loadActivityLib } from '../activity/loadActivityLib.js';
 import { readProcessAlgebra } from '../../src/conversion/source';
 import { detectDiagramKind } from '../../src/shared/diagramContract';
 import { parseImportedJson } from '../../src/sequence/persistence/storage.js';
@@ -83,17 +85,59 @@ describe('Process Algebra in the unified workspace', () => {
     }
   });
 
-  it('routes a guarded first interaction through a choice and preserves the current wrapper mapping', () => {
-    const source = 'System = (guard[allowed], pre["setup"] post["cleanup"], name[i1]) . C';
-    const output = JSON.parse(convertDiagram({ ...project, source }, 'activity', 'state-machine').file);
-    const choice = output.nodes.find(({ pseudostateKind }: { pseudostateKind?: string }) => pseudostateKind === 'choice');
-    const actions = output.nodes.filter(({ umlKind }: { umlKind: string }) => umlKind === 'state');
-    expect(actions).toHaveLength(1);
-    expect(actions[0].behaviors).toMatchObject({ entry: ['setup'], exit: ['cleanup'] });
-    expect(output.edges).toContainEqual(expect.objectContaining({ source: choice.id, target: actions[0].id, guard: 'allowed' }));
-    expect(backend.validateUmlDocument(output)).toEqual([]);
+  it('Test 7: preserves the guard and wrapper through SMD → AD → SMD', () => {
+    const source = 'System = (guard[i < 3], pre["i = 0"] post["i++"], name[Calculate]) . C';
     const activity = JSON.parse(convertDiagram({ ...project, source }, 'state-machine', 'activity').file);
-    expect(activity.notes).toContainEqual(expect.objectContaining({ text: 'pre: setup\npost: cleanup' }));
+    const action = activity.nodes.find((node: { label?: string }) => node.label === 'Calculate');
+    expect(activity.edges).toContainEqual(expect.objectContaining({ to: action.id, guard: 'i < 3' }));
+    expect(activity.notes).toContainEqual(expect.objectContaining({ attachTo: action.id, text: 'pre: i = 0\npost: i++' }));
+
+    const activityModel = loadActivityLib('model.js');
+    const savedActivity = activityModel.serialize(activityModel.prepare(activity).doc);
+    const reopened = readProcessAlgebra(project.name, savedActivity.meta)!;
+    const converted = convertDiagram(reopened, 'activity', 'state-machine');
+    const output = backend.loadSavedDocument(converted.file);
+    const choice = output.nodes.find((node) => node.pseudostateKind === 'choice')!;
+    const calculate = output.nodes.find((node) => node.label === 'Calculate')!;
+    const final = output.nodes.find((node) => node.umlKind === 'final')!;
+    expect(calculate.behaviors?.entry).toBeUndefined();
+    expect(calculate.behaviors?.exit).toBeUndefined();
+    const incoming = output.edges.find((edge) => edge.source === choice.id && edge.target === calculate.id)!;
+    expect(formatTransitionLabel(incoming)).toBe('[i < 3] / i = 0');
+    const outgoing = output.edges.find((edge) => edge.source === calculate.id && edge.target === final.id)!;
+    expect(formatTransitionLabel(outgoing)).toBe('/ i++');
+    expect(backend.validateUmlDocument(output)).toEqual([]);
+  });
+
+  it('orders the outgoing action post before the incoming action pre on a shared transition', () => {
+    const source = 'System = (-, post["finish();"], name[First]) . (guard[allowed], pre["prepare()"], name[Second]) . C';
+    const converted = convertDiagram({ ...project, source }, 'activity', 'state-machine');
+    const output = backend.loadSavedDocument(converted.file);
+    const first = output.nodes.find((node) => node.label === 'First')!;
+    const second = output.nodes.find((node) => node.label === 'Second')!;
+    const shared = output.edges.find((edge) => edge.source === first.id && edge.target === second.id)!;
+    expect(shared).toMatchObject({ guard: 'allowed', effect: 'finish(); prepare()' });
+  });
+
+it('keeps the next pre outside a trailing line comment in the previous post', () => {
+    const source = 'System = (-, post["completed++ // record completion;"], name[First]) . (-, pre["started++"], name[Second]) . C';
+    const converted = convertDiagram({ ...project, source }, 'activity', 'state-machine');
+    const output = backend.loadSavedDocument(converted.file);
+    const reopened = backend.loadSavedDocument(backend.exportDocument(output));
+    const first = reopened.nodes.find((node) => node.label === 'First')!;
+    const second = reopened.nodes.find((node) => node.label === 'Second')!;
+    const shared = reopened.edges.find((edge) => edge.source === first.id && edge.target === second.id)!;
+    expect(shared.effect).toBe('completed++ // record completion;\n; started++');
+  });
+
+  it('retains the post of a terminating submachine without adding a continuation', () => {
+    const source = 'StopWork = DoWork . 0\nSystem = (-, pre["begin()"] post["finish()"], name[StopCall], behavior[ref StopWork]) . C';
+    const converted = convertDiagram({ ...project, source }, 'activity', 'state-machine');
+    const output = backend.loadSavedDocument(converted.file);
+    const call = output.nodes.find((node) => node.label === 'StopCall')!;
+    expect(call).toMatchObject({ umlKind: 'submachine', behaviors: { exit: ['finish()'] } });
+    expect(output.edges).toContainEqual(expect.objectContaining({ target: call.id, effect: 'begin()' }));
+    expect(output.edges.some((edge) => edge.source === call.id)).toBe(false);
   });
 
   it('keeps a named process as a reference and places it before its continuation', () => {
