@@ -124,6 +124,17 @@
   color: var(--act-danger);
 }
 
+.activity-workspace .btn-row button.btn-accent {
+  background: var(--act-accent);
+  border-color: var(--act-accent);
+  color: #fff;
+}
+
+.activity-workspace .btn-row button.btn-accent:hover {
+  background: #235bb8;
+  border-color: #235bb8;
+}
+
 .activity-workspace .metrics {
   width: 100%;
   border-collapse: collapse;
