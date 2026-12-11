@@ -127,7 +127,7 @@ export function flowDocument(
   const meta = { name: project.name, source: project.source, context: project.context };
   if (smd) {
     const smNodes: ExternalNodeInput[] = nodes.map((node) => {
-      const { id, label, regionId, interaction: name, pre, post } = node;
+      const { id, label, regionId, interaction: name } = node;
       const common = { id, label, regionId, interaction: name };
       switch (node.kind) {
         case 'action':
@@ -135,7 +135,6 @@ export function flowDocument(
           return {
             ...common, umlKind: node.reference ? 'submachine' : 'state',
             ...(node.reference ? { submachine: { id: node.reference, displayName: node.reference } } : {}),
-            ...(pre || post ? { behaviors: { entry: pre ? [pre] : undefined, exit: post ? [post] : undefined } } : {}),
           };
         case 'complete':
           return { ...common, umlKind: 'final' };
@@ -145,7 +144,15 @@ export function flowDocument(
           return { ...common, umlKind: 'pseudostate', pseudostateKind: pseudo[node.kind] };
       }
     });
-    return { ...openExternalGraph({ nodes: smNodes, edges, regions, meta }).doc, format: 'state-machine-diagram' };
+    const nodesById = new Map(nodes.map((node) => [node.id, node]));
+    const smEdges = edges.map((edge) => {
+      const post = nodesById.get(edge.source)?.post;
+      const pre = nodesById.get(edge.target)?.pre;
+      // A shared transition finishes the source action before preparing the target.
+      const effect = post && pre ? `${post}${post.trimEnd().endsWith(';') ? '' : ';'} ${pre}` : post || pre;
+      return effect ? { ...edge, effect } : edge;
+    });
+    return { ...openExternalGraph({ nodes: smNodes, edges: smEdges, regions, meta }).doc, format: 'state-machine-diagram' };
   }
 
   return {
