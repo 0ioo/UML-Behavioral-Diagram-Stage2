@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
+import { convertDiagram, isConvertible, type ConvertibleDiagramKind, type DiagramConversion } from './conversion/convertDiagram';
+import { openConversionPreview } from './conversion/preview';
 import {
   detectDiagramKind,
   type DiagramKind,
@@ -25,15 +27,43 @@ const KIND_LABELS: Record<DiagramKind, string> = {
 };
 
 /** Unified Stage 2 behavioral-diagram application built on the State Machine base. */
-export function App() {
-  const [activeTab, setActiveTab] = useState<DiagramKind>('state-machine');
+export function App({ preview = null }: { preview?: DiagramConversion | null } = {}) {
+  const [activeTab, setActiveTab] = useState<DiagramKind>(preview?.kind ?? 'state-machine');
   const [globalNotice, setGlobalNotice] = useState<{ text: string; isError: boolean } | null>(null);
+  const [conversionError, setConversionError] = useState<string | null>(null);
+  const [conversionTarget, setConversionTarget] = useState<ConvertibleDiagramKind | ''>('');
+  const [previewLink, setPreviewLink] = useState<string | null>(null);
 
   const shellRef = useRef<HTMLDivElement>(null);
   const smRef = useRef<DiagramWorkspaceHandle>(null);
   const seqRef = useRef<DiagramWorkspaceHandle>(null);
   const actRef = useRef<DiagramWorkspaceHandle>(null);
   const bddRef = useRef<DiagramWorkspaceHandle>(null);
+  const workspaces = { 'state-machine': smRef, sequence: seqRef, activity: actRef, 'block-definition': bddRef };
+
+  useEffect(() => {
+    if (!preview) return;
+    document.title = `${preview.name} — ${KIND_LABELS[preview.kind]}`;
+    const ref = preview.kind === 'state-machine' ? smRef : preview.kind === 'sequence' ? seqRef : actRef;
+    ref.current?.importJsonText(preview.file, `${preview.name}.json`);
+  }, [preview]);
+
+  const handleConvert = (kind: ConvertibleDiagramKind) => {
+    setConversionError(null);
+    setPreviewLink(null);
+    if (!isConvertible(activeTab)) return;
+    try {
+      const project = workspaces[activeTab].current?.getProcessAlgebra?.();
+      if (!project) {
+        throw new Error('The active diagram has no attached process algebra. Open a diagram with process-algebra metadata or build an Activity Diagram using the Process Algebra dialog.');
+      }
+      const fallback = openConversionPreview(convertDiagram(project, activeTab, kind));
+      setPreviewLink(fallback);
+      if (!fallback) showNotice(`已在新視窗開啟「${project.name}」的 ${KIND_LABELS[kind]}。`);
+    } catch (error) {
+      setConversionError(error instanceof Error ? error.message : String(error));
+    }
+  };
 
   useEffect(() => {
     const onSaveActive = (event: KeyboardEvent) => {
@@ -77,7 +107,10 @@ export function App() {
       }
 
       setActiveTab(kind);
-      const targetRef = { 'state-machine': smRef, sequence: seqRef, activity: actRef, 'block-definition': bddRef }[kind];
+      setConversionTarget('');
+      setConversionError(null);
+      setPreviewLink(null);
+      const targetRef = workspaces[kind];
       requestAnimationFrame(() => {
         targetRef.current?.importJsonText(text, file.name);
       });
@@ -94,7 +127,7 @@ export function App() {
       <header className="app-header">
         <div className="app-brand">
           <h1>UML Behavioral Diagram Studio</h1>
-          <span className="brand-badge">Stage 2 Unified</span>
+          <span className="brand-badge">{preview ? `${preview.name} · ${KIND_LABELS[preview.kind]}` : 'Stage 2 Unified'}</span>
         </div>
 
         <nav className="diagram-tabs" role="tablist" aria-label="圖表類型切換">
@@ -107,7 +140,12 @@ export function App() {
                 role="tab"
                 aria-selected={selected}
                 className={selected ? 'diagram-tab is-active' : 'diagram-tab'}
-                onClick={() => setActiveTab(tab.id)}
+                onClick={() => {
+                  setActiveTab(tab.id);
+                  setConversionTarget('');
+                  setConversionError(null);
+                  setPreviewLink(null);
+                }}
               >
                 <span>{tab.label}</span>
                 <span className="tab-sub">{tab.subtitle}</span>
@@ -117,6 +155,31 @@ export function App() {
         </nav>
 
         <div className="header-actions">
+          {isConvertible(activeTab) && <>
+            <select
+              aria-label="Convert To"
+              className="convert-diagram-select"
+              value={conversionTarget}
+              onChange={(event) => {
+                setConversionTarget(event.target.value as ConvertibleDiagramKind | '');
+                setConversionError(null);
+                setPreviewLink(null);
+              }}
+            >
+              <option value="" disabled>Convert To</option>
+              {TABS.filter(({ id }) => id !== activeTab && isConvertible(id)).map(({ id, label }) => (
+                <option key={id} value={id}>{label}</option>
+              ))}
+            </select>
+            <button
+              type="button"
+              className="btn-smart-open"
+              disabled={!conversionTarget}
+              onClick={() => { if (conversionTarget) handleConvert(conversionTarget); }}
+            >
+              Open Converted Diagram
+            </button>
+          </>}
           <FileButton
             label="Open File (Smart)"
             className="btn-smart-open"
@@ -125,6 +188,20 @@ export function App() {
           />
         </div>
       </header>
+
+      {previewLink && (
+        <div className="global-banner" role="status">
+          <span>如果預覽未開啟，請在 60 秒內使用 <a href={previewLink} target="_blank" rel="noopener noreferrer">開啟轉換結果</a>。</span>
+          <button type="button" onClick={() => setPreviewLink(null)} aria-label="關閉預覽提示">×</button>
+        </div>
+      )}
+
+      {conversionError && (
+        <div className="global-banner is-error" role="alert">
+          <span>{conversionError}</span>
+          <button type="button" onClick={() => setConversionError(null)} aria-label="關閉轉換錯誤">×</button>
+        </div>
+      )}
 
       {globalNotice && (
         <div

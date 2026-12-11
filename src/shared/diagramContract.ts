@@ -18,11 +18,19 @@ export interface ProcessAlgebraMeta {
   savedAt?: string;
   source?: string;
   context?: Record<string, unknown>;
+  sourceStale?: boolean;
+}
+
+export interface DiagramProcessAlgebra {
+  name: string;
+  source: string;
+  context: Record<string, unknown>;
 }
 
 export interface DiagramWorkspaceHandle {
   importJsonText: (text: string, filename: string) => Promise<void> | void;
   fitToView: () => void;
+  getProcessAlgebra?: () => DiagramProcessAlgebra | null;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

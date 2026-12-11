@@ -63,11 +63,12 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
   // -------------------------------------------------------- undo / commit --
   function commit(before, opts) {
     if (before === snapshot()) return;
+    const previous = JSON.parse(before);
     if (state.doc.hierarchies && state.doc.hierarchies.length) {
       // Edits must keep every subactivity valid (single entry, no split fork/join, ...).
       const validation = HL.validateDocument(state.doc);
       if (!validation.ok) {
-        state.doc = JSON.parse(before);
+        state.doc = previous;
         validateSelection(); afterChange(); renderProps();
         const message = '子活動保護（Hierarchy protected）：' + validation.message;
         if (opts && opts.hierarchyEdit) throw new Error(message);
@@ -75,10 +76,13 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
         return;
       }
       if (state.doc.meta.processAlgebraSynchronized === true &&
-          HL.semanticSignature(JSON.parse(before)) !== HL.semanticSignature(state.doc)) {
+          HL.semanticSignature(previous) !== HL.semanticSignature(state.doc)) {
         state.doc.meta.processAlgebraSynchronized = false;
       }
       HL.refresh(state.doc);
+    }
+    if (state.doc.meta.source && activityBehavior(previous) !== activityBehavior(state.doc)) {
+      state.doc.meta.sourceStale = true;
     }
     state.undo.push(before);
     if (state.undo.length > 150) state.undo.shift();
@@ -86,6 +90,14 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     state.dirty = true;
     if (!(opts && opts.keepState)) state.doc.meta.layoutState = 'modified';
     afterChange();
+  }
+  function activityBehavior(doc) {
+    return JSON.stringify([
+      doc.nodes.map(({ x, y, width, height, ...node }) => node),
+      doc.edges.map(({ waypoints, manual, ...edge }) => edge),
+      doc.regions || [],
+      HL.semanticSignature(doc),
+    ]);
   }
   function mutate(fn, opts) {
     if (HU.active() && !(opts && opts.acceptHierarchyDraft)) return undefined;
@@ -1190,6 +1202,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     render,
     fit,
     importJsonText,
+    getProcessAlgebra() { return state.doc ? { name: state.name, meta: state.doc.meta } : null; },
     destroy() {
       destroyed = true;
       HU.destroy();

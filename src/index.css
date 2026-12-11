@@ -467,6 +467,14 @@ button:disabled {
   gap: 0.5rem;
 }
 
+.convert-diagram-select {
+  color: #f8fafc;
+  background: #1e293b;
+  border: 1px solid #475569;
+  border-radius: 6px;
+  padding: 0.45rem;
+}
+
 .btn-smart-open {
   background: #1e293b;
   border: 1px solid #475569;
