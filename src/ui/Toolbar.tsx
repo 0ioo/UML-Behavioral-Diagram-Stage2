@@ -8,6 +8,7 @@ export interface ToolbarProps {
   presetNames: string[];
   selectedPreset: number;
   hasDocument: boolean;
+  isModifying?: boolean;
   mode: Mode;
   element: ElementChoice;
   direction: LayoutDirection;
@@ -99,7 +100,7 @@ export function Toolbar(props: ToolbarProps) {
           <option value="LR">左→右 (LR)</option>
           <option value="TB">上→下 (TB)</option>
         </select>
-        <button type="button" onClick={props.onAutoLayout} disabled={!props.hasDocument}>
+        <button type="button" onClick={props.onAutoLayout} disabled={!props.hasDocument || props.isModifying}>
           Auto Layout
         </button>
       </div>
@@ -123,7 +124,7 @@ export function Toolbar(props: ToolbarProps) {
           type="button"
           aria-pressed={props.mode === 'add-state'}
           onClick={() => toggle('add-state')}
-          disabled={!props.hasDocument}
+          disabled={!props.hasDocument || props.isModifying}
         >
           + 元件
         </button>
@@ -131,7 +132,7 @@ export function Toolbar(props: ToolbarProps) {
           type="button"
           aria-pressed={props.mode === 'add-transition'}
           onClick={() => toggle('add-transition')}
-          disabled={!props.hasDocument}
+          disabled={!props.hasDocument || props.isModifying}
         >
           + Transition
         </button>

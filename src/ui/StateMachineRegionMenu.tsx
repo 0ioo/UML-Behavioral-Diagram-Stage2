@@ -1,16 +1,19 @@
 import { useLayoutEffect, useRef } from 'react';
 import type { OutputAction } from '../editor/diagramOutput';
-import type { ContextMenu } from '../editor/useDiagramInteraction';
+import type { ContextMenu, MenuAction } from '../editor/useDiagramInteraction';
 
 interface StateMachineRegionMenuProps {
   menu: ContextMenu;
-  onToggle: () => void;
+  isModifying: boolean;
+  onHierarchyAction: (action: MenuAction) => void;
   onOutput: (action: OutputAction) => void;
   onDismiss: () => void;
   outputBusy: boolean;
 }
 
-export function StateMachineRegionMenu({ menu, onToggle, onOutput, onDismiss, outputBusy }: StateMachineRegionMenuProps) {
+export function StateMachineRegionMenu({
+  menu, isModifying, onHierarchyAction, onOutput, onDismiss, outputBusy,
+}: StateMachineRegionMenuProps) {
   const ref = useRef<HTMLDivElement>(null);
 
   useLayoutEffect(() => {
@@ -19,7 +22,7 @@ export function StateMachineRegionMenu({ menu, onToggle, onOutput, onDismiss, ou
     if (!panel || !canvas) return;
     panel.style.left = `${Math.max(0, Math.min(menu.x, canvas.clientWidth - panel.offsetWidth))}px`;
     panel.style.top = `${Math.max(0, Math.min(menu.y, canvas.clientHeight - panel.offsetHeight))}px`;
-    panel.querySelector('button')?.focus({ preventScroll: true });
+    panel.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus({ preventScroll: true });
   }, [menu]);
 
   return (
@@ -28,6 +31,7 @@ export function StateMachineRegionMenu({ menu, onToggle, onOutput, onDismiss, ou
       className="context-menu state-machine-region-menu"
       role="menu"
       aria-label="Submachine"
+      onContextMenu={(event) => event.preventDefault()}
       onKeyDown={(event) => {
         if (event.key === 'Escape') {
           event.stopPropagation();
@@ -41,16 +45,35 @@ export function StateMachineRegionMenu({ menu, onToggle, onOutput, onDismiss, ou
         }
       }}
     >
-      <button type="button" role="menuitem" onClick={onToggle}>
-        {menu.collapse ? 'Collapse Region' : 'Expand Region'}
-      </button>
-      <hr role="separator" />
-      <button type="button" role="menuitem" onClick={() => onOutput('print')} disabled={outputBusy}>
-        Print Submachine...
-      </button>
-      <button type="button" role="menuitem" onClick={() => onOutput('pdf')} disabled={outputBusy}>
-        Export Submachine to PDF...
-      </button>
+      {isModifying ? (
+        <>
+          <button type="button" role="menuitem" disabled>Modify Submachine</button>
+          <button type="button" role="menuitem" onClick={() => onHierarchyAction('accept')}>Accept Update</button>
+          <button type="button" role="menuitem" onClick={() => onHierarchyAction('reject')}>Reject Update</button>
+        </>
+      ) : menu.target === 'state' ? (
+        <button type="button" role="menuitem" onClick={() => onHierarchyAction('rooted')}>
+          Create Submachine Rooted Here
+        </button>
+      ) : (
+        <>
+          <button type="button" role="menuitem" onClick={() => onHierarchyAction('enclosing')}>Create Enclosing Submachine</button>
+          <button type="button" role="menuitem" onClick={() => onHierarchyAction('nested')}>Create Nested Submachine</button>
+          <button type="button" role="menuitem" onClick={() => onHierarchyAction('modify')} disabled={!menu.collapse}>
+            Modify Submachine
+          </button>
+          <div className="context-menu-divider" role="separator" />
+          <button type="button" role="menuitem" onClick={() => onHierarchyAction(menu.collapse ? 'collapse' : 'expand')}>
+            {menu.collapse ? 'Collapse Region' : 'Expand Region'}
+          </button>
+          <button type="button" role="menuitem" onClick={() => onOutput('print')} disabled={outputBusy}>
+            Print Submachine...
+          </button>
+          <button type="button" role="menuitem" onClick={() => onOutput('pdf')} disabled={outputBusy}>
+            Export Submachine to PDF...
+          </button>
+        </>
+      )}
     </div>
   );
 }

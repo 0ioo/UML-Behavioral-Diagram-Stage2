@@ -5,6 +5,7 @@ import {
   type DiagramWorkspaceHandle,
 } from './shared/diagramContract';
 import { ActivityWorkspace } from './ui/ActivityWorkspace';
+import { BlockDefinitionWorkspace } from './ui/BlockDefinitionWorkspace';
 import { FileButton } from './ui/FileButton';
 import { SequenceWorkspace } from './ui/SequenceWorkspace';
 import { StateMachineWorkspace } from './ui/StateMachineWorkspace';
@@ -13,12 +14,14 @@ const TABS: Array<{ id: DiagramKind; label: string; subtitle: string }> = [
   { id: 'state-machine', label: 'State Machine Diagram', subtitle: '狀態機圖' },
   { id: 'sequence', label: 'Sequence Diagram', subtitle: '循序圖' },
   { id: 'activity', label: 'Activity Diagram', subtitle: '活動圖' },
+  { id: 'block-definition', label: 'Block Definition Diagram', subtitle: 'BDD' },
 ];
 
 const KIND_LABELS: Record<DiagramKind, string> = {
   'state-machine': 'State Machine Diagram',
   sequence: 'Sequence Diagram',
   activity: 'Activity Diagram',
+  'block-definition': 'Block Definition Diagram',
 };
 
 /** Unified Stage 2 behavioral-diagram application built on the State Machine base. */
@@ -30,6 +33,7 @@ export function App() {
   const smRef = useRef<DiagramWorkspaceHandle>(null);
   const seqRef = useRef<DiagramWorkspaceHandle>(null);
   const actRef = useRef<DiagramWorkspaceHandle>(null);
+  const bddRef = useRef<DiagramWorkspaceHandle>(null);
 
   useEffect(() => {
     const onSaveActive = (event: KeyboardEvent) => {
@@ -68,12 +72,12 @@ export function App() {
 
       const kind = detectDiagramKind(parsed);
       if (!kind) {
-        showNotice(`無法自動辨識「${file.name}」所屬圖表類型（State Machine / Sequence / Activity）。`, true);
+        showNotice(`無法自動辨識「${file.name}」所屬圖表類型（State Machine / Sequence / Activity / BDD）。`, true);
         return;
       }
 
       setActiveTab(kind);
-      const targetRef = kind === 'state-machine' ? smRef : kind === 'sequence' ? seqRef : actRef;
+      const targetRef = { 'state-machine': smRef, sequence: seqRef, activity: actRef, 'block-definition': bddRef }[kind];
       requestAnimationFrame(() => {
         targetRef.current?.importJsonText(text, file.name);
       });
@@ -116,7 +120,7 @@ export function App() {
           <FileButton
             label="Open File (Smart)"
             className="btn-smart-open"
-            title="開啟任意 State Machine / Sequence / Activity JSON 或 *.smd.json，自動辨識圖種並切換分頁"
+            title="開啟 State Machine / Sequence / Activity / BDD JSON 或 *.smd.json，自動辨識圖種並切換分頁"
             onFile={handleSmartOpen}
           />
         </div>
@@ -143,6 +147,9 @@ export function App() {
       </div>
       <div className="workspace-slot" hidden={activeTab !== 'activity'}>
         <ActivityWorkspace ref={actRef} isActive={activeTab === 'activity'} />
+      </div>
+      <div className="workspace-slot" hidden={activeTab !== 'block-definition'}>
+        <BlockDefinitionWorkspace ref={bddRef} isActive={activeTab === 'block-definition'} />
       </div>
     </div>
   );
