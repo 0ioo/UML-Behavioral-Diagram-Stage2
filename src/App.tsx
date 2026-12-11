@@ -81,7 +81,9 @@ export function App() {
       requestAnimationFrame(() => {
         targetRef.current?.importJsonText(text, file.name);
       });
-      showNotice(`Smart Open 已辨識為 ${KIND_LABELS[kind]} 並開啟「${file.name}」。`);
+      showNotice(kind === 'state-machine'
+        ? `Smart Open 已辨識「${file.name}」為 ${KIND_LABELS[kind]}。`
+        : `Smart Open 已辨識為 ${KIND_LABELS[kind]} 並開啟「${file.name}」。`);
     } catch (err) {
       showNotice(`讀取檔案失敗：${err instanceof Error ? err.message : String(err)}`, true);
     }

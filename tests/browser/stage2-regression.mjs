@@ -1,6 +1,6 @@
 
 import assert from 'node:assert/strict';
-import { mkdir, readFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { preview } from 'vite';
@@ -15,6 +15,20 @@ try {
   page.setDefaultTimeout(10_000);
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
+  await page.addInitScript(() => {
+    const append = HTMLBodyElement.prototype.append;
+    HTMLBodyElement.prototype.append = function (...nodes) {
+      append.apply(this, nodes);
+      for (const node of nodes) {
+        if (node.id !== 'smd-print-frame') continue;
+        node.contentWindow.focus = () => {};
+        node.contentWindow.print = () => {
+          window.submachinePrint = node.contentDocument.querySelector('svg')?.outerHTML;
+          node.contentWindow.dispatchEvent(new Event('afterprint'));
+        };
+      }
+    };
+  });
   await page.goto('http://127.0.0.1:' + server.httpServer.address().port);
 
   const workspace = page.locator('.workspace-slot:not([hidden])');
@@ -82,6 +96,24 @@ try {
   assert.equal(hierarchy.regions.find(({ id }) => id === 'submachine_3').parentId, 'linear');
   await snapshot('state-machine-hierarchy');
   assert.match(await svg(), /stroke-dasharray="0 5"/);
+
+  // The same menu must expose hierarchy actions and export the newly created hierarchy's scoped drawing.
+  await boundaryMenu('linear');
+  await menu('Modify Submachine').waitFor();
+  await menu('Print Submachine...').click();
+  await page.waitForFunction(() => window.submachinePrint);
+  const printed = await page.evaluate(() => window.submachinePrint);
+  assert.match(printed, /data-region-id="linear"/);
+  assert.match(printed, /stroke-dasharray="0 5"/);
+  assert.doesNotMatch(printed, /data-node-id="solo"/);
+  assert.doesNotMatch(printed, /class="region-hit"/);
+  await boundaryMenu('linear');
+  const pdf = await download(() => menu('Export Submachine to PDF...').click());
+  assert.match(pdf.name, /-submachine-.*\.pdf$/);
+  assert.equal(pdf.buffer.subarray(0, 5).toString(), '%PDF-');
+  if (evidence) await writeFile(resolve(evidence, 'submachine.pdf'), pdf.buffer);
+  assert.deepEqual(await save(), hierarchy);
+  console.log('PASS Combined menu: hierarchy commands, scoped print/PDF and unchanged document.');
 
   await button('Save to Browser').click();
   await button('開啟瀏覽器存檔').click();

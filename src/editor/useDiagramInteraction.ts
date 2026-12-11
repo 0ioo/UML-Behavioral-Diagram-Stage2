@@ -36,7 +36,7 @@ export type Selection =
 
 export type ContextMenu =
   | { x: number; y: number; target: 'state'; stateId: string }
-  | { x: number; y: number; target: 'region'; regionId: string; collapse: boolean };
+  | { x: number; y: number; target: 'region'; regionId: string; outputRegionId: string; collapse: boolean };
 
 export type MenuAction = 'rooted' | 'enclosing' | 'nested' | 'modify' | 'accept' | 'reject' | 'collapse' | 'expand';
 
@@ -338,7 +338,7 @@ export function useDiagramInteraction(
       const region = doc?.regions.find((item) => item.id === regionId);
       const target = region?.role === 'orthogonal-region' ? (region.parentId ?? regionId) : regionId;
       setMenu(isModifying && regionId !== activeRegionId ? null : {
-        ...canvasPoint(event), target: 'region', regionId: target, collapse: true,
+        ...canvasPoint(event), target: 'region', regionId: target, outputRegionId: regionId, collapse: true,
       });
     },
 
@@ -397,8 +397,9 @@ export function useDiagramInteraction(
         setMenu(null);
         return;
       }
+      const regionId = node.sourceRegionId ?? node.id;
       setMenu(node.kind === 'collapsed-region'
-        ? { ...canvasPoint(event), target: 'region', regionId: node.sourceRegionId ?? node.id, collapse: false }
+        ? { ...canvasPoint(event), target: 'region', regionId, outputRegionId: regionId, collapse: false }
         : { ...canvasPoint(event), target: 'state', stateId: node.id });
     },
 
@@ -496,6 +497,7 @@ export function useDiagramInteraction(
     selection,
     setSelection,
     menu,
+    dismissMenu: () => setMenu(null),
     toggleCollapse,
     runMenuAction,
     remove,
