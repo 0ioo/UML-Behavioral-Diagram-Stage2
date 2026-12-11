@@ -4,26 +4,22 @@ import type { DiagramConversion } from './convertDiagram';
 const param = 'converted';
 const storagePrefix = 'uml-stage2:conversion-preview:';
 
-export function openConversionPreview(conversion: DiagramConversion) {
-  const url = new URL(window.location.href);
+export function openConversionPreview(conversion: DiagramConversion, browser: Window = window): string | null {
+  const url = new URL(browser.location.href);
   const token = crypto.randomUUID();
   const key = storagePrefix + token;
   url.searchParams.set(param, token);
   url.hash = '';
   // Same-origin handoff. Only a random key appears in the address, and the
   // result moves into the preview's own session once it has loaded.
-  window.localStorage.setItem(key, JSON.stringify(conversion));
-  let preview: Window | null = null;
+  browser.localStorage.setItem(key, JSON.stringify(conversion));
+  browser.setTimeout(() => browser.localStorage.removeItem(key), 60_000);
   try {
-    preview = window.open(url.href, '_blank', 'popup');
-    if (!preview) throw new Error('The browser blocked the preview window. Allow pop-ups for this application and try again.');
-    preview.opener = null;
-  } catch (error) {
-    window.localStorage.removeItem(key);
-    preview?.close();
-    throw error;
+    // With noopener the browser may return null even when it opens the tab.
+    return browser.open(url.href, '_blank', 'noopener,noreferrer') ? null : url.href;
+  } catch {
+    return url.href;
   }
-  window.setTimeout(() => window.localStorage.removeItem(key), 60_000);
 }
 
 export function readConversionPreview(browser: Window): DiagramConversion | null {

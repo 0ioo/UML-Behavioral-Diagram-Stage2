@@ -5,15 +5,20 @@ import { readBehavior } from './behavior';
 import { flowDocument } from './flowDocuments';
 import { sequenceDocument } from './sequenceDocument';
 
-const types: Record<DiagramKind, DiagramType> = { 'state-machine': 'SMD', sequence: 'SD', activity: 'AD' };
+export type ConvertibleDiagramKind = Exclude<DiagramKind, 'block-definition'>;
+const types: Record<ConvertibleDiagramKind, DiagramType> = { 'state-machine': 'SMD', sequence: 'SD', activity: 'AD' };
+
+export function isConvertible(kind: DiagramKind): kind is ConvertibleDiagramKind {
+  return Object.hasOwn(types, kind);
+}
 
 export interface DiagramConversion {
-  kind: DiagramKind;
+  kind: ConvertibleDiagramKind;
   name: string;
   file: string;
 }
 
-export function convertDiagram(project: DiagramProcessAlgebra, from: DiagramKind, to: DiagramKind): DiagramConversion {
+export function convertDiagram(project: DiagramProcessAlgebra, from: ConvertibleDiagramKind, to: ConvertibleDiagramKind): DiagramConversion {
   if (from === to) throw new Error('Choose a different target diagram type.');
   if (Array.isArray(project.context.objectFlows) && project.context.objectFlows.length) {
     throw new Error('Object flows are outside the supported cross-diagram conversion scope.');

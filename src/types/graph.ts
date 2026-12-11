@@ -209,6 +209,7 @@ export interface VisibleEdge {
 
 export interface VisibleRegion {
   id: string;
+  hierarchyBoundary?: boolean;
   label?: string;
   parentId: string | null;
   x: number;

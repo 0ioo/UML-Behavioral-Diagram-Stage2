@@ -1,6 +1,8 @@
 import { analyzeProgram } from './core/semantic/analyzer';
 import { parseProgram } from './core/language/parser';
-import type { ExpressionNode } from './core/language/ast';
+import { toConversionDocument } from './core/semantic/to-conversion-document';
+import { createParallelCompletionCheck } from './core/converters/parallel-completion';
+import type { ProcessNode } from './core/converters/conversion-model';
 import type { AugmentedInteractionMetadata } from './core/shared/types';
 
 export type Behavior =
@@ -10,105 +12,72 @@ export type Behavior =
   | { kind: 'region'; name?: string; body: Behavior }
   | { kind: 'continue' | 'terminate' };
 
-function unwrap(node: ExpressionNode): ExpressionNode {
-  return node.kind === 'Parenthesized' ? unwrap(node.expression) : node;
-}
-
-function normalize(node: ExpressionNode): Behavior {
-  switch (node.kind) {
-    case 'Parenthesized':
-      return normalize(node.expression);
-    case 'Interaction':
-      return { kind: 'action', name: node.name };
-    case 'AugmentedInteraction':
-      return node.metadata.behavior.reference
-        ? { kind: 'reference', target: node.metadata.behavior.reference, metadata: node.metadata }
-        : { kind: 'action', name: node.name, metadata: node.metadata };
-    case 'Reference':
-      return { kind: 'reference', target: node.target };
-    case 'Continuation':
-      return { kind: 'continue' };
-    case 'Terminal':
-      return { kind: 'terminate' };
-    case 'Sequence':
-      return { kind: 'sequence', items: node.elements.map(normalize) };
-    case 'ContinuationChain': {
-      const items: Behavior[] = [];
-      for (let i = 0; i < node.elements.length; i++) {
-        const current = unwrap(node.elements[i]);
-        if (current.kind === 'Fork' && node.elements[i + 1] && unwrap(node.elements[i + 1]).kind === 'Join') {
-          items.push({ kind: 'parallel', items: current.branches.map(normalize) });
-          i++;
-        } else {
-          items.push(normalize(current));
-        }
-      }
-      return { kind: 'sequence', items };
-    }
-    case 'Alternative':
-    case 'Parallel':
-      return { kind: node.kind === 'Alternative' ? 'alternative' : 'parallel', items: node.branches.map(normalize) };
-    case 'Region':
-      if (node.attributes.some((attribute) => attribute.kind !== 'name')) {
-        throw new Error('Only named simple hierarchical regions can be displayed after conversion.');
-      }
-      return { kind: 'region', name: node.attributes.find((attribute) => attribute.kind === 'name')?.value, body: normalize(node.expression) };
-    default:
-      throw new Error(`The target renderer cannot represent ${node.kind} in this conversion.`);
-  }
-}
-
 export function readBehavior(source: string) {
   const parsed = parseProgram(source);
   if (!parsed.ast || parsed.diagnostics.length) throw new Error('Cannot parse the converted equations.');
   const program = analyzeProgram(parsed.ast);
   if (program.recursion.cycles.length) throw new Error('Cross-diagram rendering of recursive processes is unsupported.');
-  const entry = parsed.ast.equations.find((equation) => equation.name === program.entryEquation);
-  if (!entry) throw new Error('The converted equations have no entry process.');
-  const definitions = new Map(parsed.ast.equations.map((equation) => [equation.name, normalize(equation.expression)]));
-  for (const behavior of definitions.values()) validateParallel(behavior, definitions);
-  return { name: entry.name, body: definitions.get(entry.name)!, definitions };
-}
-
-function validateParallel(behavior: Behavior, definitions: ReadonlyMap<string, Behavior>): void {
-  switch (behavior.kind) {
-    case 'parallel':
-      if (!behavior.items.every((branch) => closedBranch(branch, definitions, true))) {
-        throw new Error('Parallel conversion requires branches with explicit completion and one shared continuation.');
-      }
-      break;
-    case 'sequence':
-    case 'alternative':
-      behavior.items.forEach((item) => validateParallel(item, definitions));
-      break;
-    case 'region':
-      validateParallel(behavior.body, definitions);
-      break;
+  if (program.completeness !== 'complete' || !program.entryEquation) {
+    throw new Error('The converted equations must have a complete entry process.');
   }
-}
+  const document = toConversionDocument(program);
+  const branchesComplete = createParallelCompletionCheck(document);
 
-function closedBranch(behavior: Behavior, definitions: ReadonlyMap<string, Behavior>, needsMarker: boolean): boolean {
-  switch (behavior.kind) {
-    case 'continue':
-      return true;
-    case 'action':
-      return !needsMarker;
-    case 'reference': {
-      const definition = definitions.get(behavior.target);
-      return definition !== undefined && closedBranch(definition, definitions, true);
+  function parallel(branches: ProcessNode[]): Behavior {
+    if (!branchesComplete(branches)) {
+      throw new Error('Parallel conversion requires branches with explicit completion and one shared continuation.');
     }
-    case 'sequence':
-      return behavior.items.every((item, index) =>
-        closedBranch(item, definitions, needsMarker && index === behavior.items.length - 1));
-    case 'alternative':
-      return behavior.items.every((item) => closedBranch(item, definitions, needsMarker));
-    case 'region':
-      return closedBranch(behavior.body, definitions, needsMarker);
-    default:
-      return false;
+    return { kind: 'parallel', items: branches.map(normalize) };
   }
+
+  function normalize(node: ProcessNode): Behavior {
+    switch (node.kind) {
+      case 'interaction':
+        return node.metadata?.behavior.reference
+          ? { kind: 'reference', target: node.metadata.behavior.reference, metadata: node.metadata }
+          : { kind: 'action', name: node.name, metadata: node.metadata };
+      case 'reference':
+        return { kind: 'reference', target: node.target };
+      case 'continuation':
+        if (node.resolution !== 'resolved') throw new Error('The converted process contains an unresolved continuation.');
+        return { kind: 'continue' };
+      case 'terminal':
+        return { kind: 'terminate' };
+      case 'sequence':
+        return { kind: 'sequence', items: node.elements.map(normalize) };
+      case 'continuation_chain': {
+        const items: Behavior[] = [];
+        for (let index = 0; index < node.elements.length; index++) {
+          const current = node.elements[index];
+          if (current.kind === 'fork' && node.elements[index + 1]?.kind === 'join') {
+            items.push(parallel(current.branches));
+            index++;
+          } else {
+            items.push(normalize(current));
+          }
+        }
+        return { kind: 'sequence', items };
+      }
+      case 'alternative':
+        return { kind: 'alternative', items: node.branches.map(normalize) };
+      case 'parallel':
+        return parallel(node.branches);
+      case 'region':
+        if (node.attributes.some((attribute) => attribute.kind !== 'name')) {
+          throw new Error('Only simple named regions can be displayed after conversion.');
+        }
+        return { kind: 'region', name: node.attributes.find((attribute) => attribute.kind === 'name')?.value, body: normalize(node.expression) };
+      default:
+        throw new Error('The target renderer cannot represent ' + node.kind + ' in this conversion.');
+    }
+  }
+
+  const definitions = new Map(document.equations.map(({ name, expression }) => [name, normalize(expression)]));
+  return { name: program.entryEquation, body: definitions.get(program.entryEquation)!, definitions };
 }
 
+// Figure out whether the rendered path should have an outgoing edge. The
+// semantic analyzer has already resolved all references and continuation markers.
 export function canContinue(behavior: Behavior, definitions: ReadonlyMap<string, Behavior>): boolean {
   switch (behavior.kind) {
     case 'terminate':

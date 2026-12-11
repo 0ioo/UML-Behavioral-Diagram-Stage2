@@ -81,9 +81,9 @@ export function flowDocument(
         const guard = node.metadata?.condition?.guard ?? string(context.guard);
         let exits = incoming;
         if (smd && guard && incoming.some(({ from }) => nodes.find((item) => item.id === from)?.kind === 'initial')) {
-          const wait = add('action', scope, { label: 'Await condition' });
-          attach(exits, wait);
-          exits = [{ from: wait }];
+          const choice = add('decision', scope);
+          attach(exits, choice);
+          exits = [{ from: choice }];
         }
         attach(exits, id, guard);
         return canContinue(node, definitions) ? [{ from: id }] : [];
@@ -98,19 +98,22 @@ export function flowDocument(
         return [{ from: end }];
       }
       case 'parallel': {
+        if (smd) {
+          // An orthogonal composite enters each region through its initial
+          // pseudostate and completes when every region reaches its final.
+          const composite = region(scope, 'Parallel');
+          attach(incoming, composite);
+          node.items.forEach((item, index) => {
+            const branch = region(composite, `Branch ${index + 1}`, 'orthogonal-region');
+            const entry = add('initial', branch);
+            const leave = visit(item, [{ from: entry }], branch);
+            attach(leave, add('complete', branch));
+          });
+          return [{ from: composite }];
+        }
         const head = add('fork', scope);
         attach(incoming, head);
-        const composite = smd ? region(scope, 'Parallel') : scope;
-        const exits = node.items.flatMap((item, index) => {
-          if (!smd) return visit(item, [{ from: head }], scope);
-          const branch = region(composite, `Branch ${index + 1}`, 'orthogonal-region');
-          const entry = add('action', branch, { label: 'Entry' });
-          const leave = visit(item, [{ from: entry }], branch);
-          const end = add('action', branch, { label: 'Completion' });
-          attach(leave, end);
-          attach([{ from: head }], entry);
-          return [{ from: end }];
-        });
+        const exits = node.items.flatMap((item) => visit(item, [{ from: head }], scope));
         const end = add('join', scope);
         attach(exits, end);
         return [{ from: end }];

@@ -10,6 +10,11 @@ import {
   saveStateMachineLayout,
   type SavedStateMachineEntry,
 } from '../editor/browserStorage';
+import { createMembershipSessionApi } from '../editor/membershipSession';
+import { useHierarchyModification } from '../editor/useHierarchyModification';
+import { regionValidation } from '../model';
+import { reconcileHierarchyEdit } from '../model/hierarchyMetadata';
+import type { StateEligibility } from '../types/hierarchy';
 import { DiagramCanvas } from '../editor/DiagramCanvas';
 import { openPreset, presets } from '../editor/presets';
 import {
@@ -19,7 +24,7 @@ import {
   trackLatestRequest,
   type OpenedDocument,
 } from '../editor/session';
-import { useDiagramInteraction } from '../editor/useDiagramInteraction';
+import { hierarchyModel, useDiagramInteraction } from '../editor/useDiagramInteraction';
 import type { DiagramWorkspaceHandle } from '../shared/diagramContract';
 import { downloadFile } from '../shared/download';
 import type { LayoutComparison, LayoutDirection, LayoutMetrics, StateMachineDocument } from '../types/graph';
@@ -30,6 +35,14 @@ import { MetricsPanel } from './MetricsPanel';
 import { Toolbar } from './Toolbar';
 
 const SAVE_FILE_NAME = 'state-machine-layout.json';
+const membershipSessions = createMembershipSessionApi(hierarchyModel, regionValidation);
+const eligibilityLabels: Record<StateEligibility, string> = {
+  removable: 'Removable',
+  addable: 'Addable',
+  fixed: 'Included but fixed',
+  unavailable: 'Unavailable',
+};
+
 const SVG_FILE_NAME = 'state-machine-diagram.svg';
 
 export interface StateMachineWorkspaceProps {
@@ -70,7 +83,15 @@ export const StateMachineWorkspace = forwardRef<DiagramWorkspaceHandle, StateMac
     const [savedList, setSavedList] = useState<SavedStateMachineEntry[]>([]);
 
     const notify = useCallback((text: string) => setStatus({ text, isError: false }), []);
-    const editor = useDiagramInteraction(doc, setDoc, notify, direction, isActive);
+    const saveFilename = (sanitizeDiagramName(docName) || SAVE_FILE_NAME.replace('.json', '')) + '.json';
+    const downloadDocument = (candidate: StateMachineDocument) =>
+      downloadFile(saveFilename, backend.exportDocument(candidate), 'application/json');
+    const modification = useHierarchyModification(doc, membershipSessions, downloadDocument, setDoc, notify);
+    const isModifying = modification.activeRegionId !== null;
+    const applyEditorDocument = useCallback((next: StateMachineDocument) => {
+      setDoc((previous) => previous ? reconcileHierarchyEdit(previous, next) : next);
+    }, []);
+    const editor = useDiagramInteraction(doc, applyEditorDocument, notify, direction, isActive, modification);
     const lastMetrics = useRef<LayoutMetrics | null>(null);
     const didInit = useRef(false);
 
@@ -100,6 +121,7 @@ export const StateMachineWorkspace = forwardRef<DiagramWorkspaceHandle, StateMac
           replaceDoc(opened.doc);
           if (nextName) setDocName(sanitizeDiagramName(nextName));
           setComparison(opened.comparison);
+          modification.clear();
           editor.reset();
           requestAnimationFrame(() => editor.fitToView(opened.doc));
           notify(opened.notice ?? `${action}完成。`);
@@ -107,7 +129,7 @@ export const StateMachineWorkspace = forwardRef<DiagramWorkspaceHandle, StateMac
           fail(action, error);
         }
       },
-      [editor, fail, notify],
+      [editor, fail, modification, notify],
     );
 
     const [startOpenRequest] = useState(trackLatestRequest);
@@ -212,6 +234,7 @@ export const StateMachineWorkspace = forwardRef<DiagramWorkspaceHandle, StateMac
         replaceDoc(loaded);
         setDocName(name);
         setComparison(null);
+        modification.clear();
         editor.reset();
         requestAnimationFrame(() => editor.fitToView(loaded));
         setSavedModalOpen(false);
@@ -228,9 +251,12 @@ export const StateMachineWorkspace = forwardRef<DiagramWorkspaceHandle, StateMac
 
     const save = () => {
       if (!doc) return;
-      const filename = `${sanitizeDiagramName(docName) || SAVE_FILE_NAME.replace('.json', '')}.json`;
-      downloadFile(filename, backend.exportDocument(doc), 'application/json');
-      notify(`已匯出 ${filename}。`);
+      try {
+        downloadDocument(doc);
+        notify('已匯出 ' + saveFilename + '。');
+      } catch (error) {
+        fail('匯出 JSON', error);
+      }
     };
 
     const exportImage = async () => {
@@ -247,8 +273,9 @@ export const StateMachineWorkspace = forwardRef<DiagramWorkspaceHandle, StateMac
     };
 
     const elementName = ELEMENT_OPTIONS.find((option) => option.value === editor.element)?.label;
-    const modeHint =
-      editor.mode === 'add-state'
+    const modeHint = isModifying
+      ? '點擊 State 修改成員，右鍵選擇接受或拒絕。'
+      : editor.mode === 'add-state'
         ? `點畫布放置「${elementName}」（Esc 取消）`
         : editor.mode === 'add-transition'
           ? editor.pendingSource
@@ -262,6 +289,7 @@ export const StateMachineWorkspace = forwardRef<DiagramWorkspaceHandle, StateMac
           presetNames={presets.map((preset) => preset.name)}
           selectedPreset={selectedPreset}
           hasDocument={doc !== null}
+          isModifying={isModifying}
           mode={editor.mode}
           element={editor.element}
           direction={direction}
@@ -276,7 +304,7 @@ export const StateMachineWorkspace = forwardRef<DiagramWorkspaceHandle, StateMac
           onSave={save}
           onLoadSaved={(file) => openFile('載入儲存檔', file, openSavedDocument)}
           onExportSvg={exportImage}
-          onAutoLayout={() => doc && open('自動排版', () => runAutoLayout(doc, { direction }))}
+          onAutoLayout={() => doc && !isModifying && open('自動排版', () => runAutoLayout(doc, { direction }))}
           onFitView={() => doc && editor.fitToView(doc)}
           onZoomIn={() => editor.zoomBy(1.2)}
           onZoomOut={() => editor.zoomBy(1 / 1.2)}
@@ -294,13 +322,54 @@ export const StateMachineWorkspace = forwardRef<DiagramWorkspaceHandle, StateMac
               mode={editor.mode}
               pendingSource={editor.pendingSource}
               handlers={editor.handlers}
+              activeRegionId={modification.activeRegionId}
+              eligibility={modification.eligibility}
             />
             {!doc && <p className="canvas-hint">載入範例或匯入外部 JSON 開始</p>}
+            {isModifying && (
+              <ul className="modification-legend" aria-label="Modification Mode">
+                {Object.entries(eligibilityLabels).map(([state, label]) => (
+                  <li key={state} className={'eligibility-' + state}>{label}</li>
+                ))}
+              </ul>
+            )}
             {editor.menu && (
-              <div className="context-menu" role="menu" style={{ left: editor.menu.x, top: editor.menu.y }}>
-                <button type="button" role="menuitem" onClick={editor.runMenuAction}>
-                  {editor.menu.collapse ? 'Collapse Region' : 'Expand Region'}
-                </button>
+              <div className="context-menu" role="menu"
+                style={{ left: 'min(' + editor.menu.x + 'px, calc(100% - 230px))',
+                  top: 'min(' + editor.menu.y + 'px, calc(100% - 145px))' }}
+                onContextMenu={(event) => event.preventDefault()}>
+                {isModifying ? (
+                  <>
+                    <button type="button" role="menuitem" disabled>Modify Submachine</button>
+                    <button type="button" role="menuitem" onClick={() => editor.runMenuAction('accept')}>Accept Update</button>
+                    <button type="button" role="menuitem" onClick={() => editor.runMenuAction('reject')}>Reject Update</button>
+                  </>
+                ) : editor.menu.target === 'state' ? (
+                  <button type="button" role="menuitem" onClick={() => editor.runMenuAction('rooted')}>
+                    Create Submachine Rooted Here
+                  </button>
+                ) : (
+                  <>
+                    <button type="button" role="menuitem" onClick={() => editor.runMenuAction('enclosing')}>
+                      Create Enclosing Submachine
+                    </button>
+                    <button type="button" role="menuitem" onClick={() => editor.runMenuAction('nested')}>
+                      Create Nested Submachine
+                    </button>
+                    <button type="button" role="menuitem" disabled={!editor.menu.collapse}
+                      onClick={() => editor.runMenuAction('modify')}>Modify Submachine</button>
+                    <div className="context-menu-divider" role="separator" />
+                    {editor.menu.collapse ? (
+                      <button type="button" role="menuitem" onClick={() => editor.runMenuAction('collapse')}>
+                        Collapse Region
+                      </button>
+                    ) : (
+                      <button type="button" role="menuitem" onClick={() => editor.runMenuAction('expand')}>
+                        Expand Region
+                      </button>
+                    )}
+                  </>
+                )}
               </div>
             )}
           </section>
@@ -321,7 +390,7 @@ export const StateMachineWorkspace = forwardRef<DiagramWorkspaceHandle, StateMac
               doc={doc}
               selection={editor.selection}
               direction={direction}
-              onChange={setDoc}
+              onChange={applyEditorDocument}
               onToggleCollapse={editor.toggleCollapse}
               onDelete={editor.remove}
             />
@@ -330,8 +399,11 @@ export const StateMachineWorkspace = forwardRef<DiagramWorkspaceHandle, StateMac
           </div>
         </main>
         <footer className="status-bar">
-          <span role="status" className={status.isError ? 'error' : undefined}>
-            {status.text}
+          <span role="status" className={status.isError || modification.error ? 'error' : undefined}>
+            {[...new Set([
+              ...(modification.error ? [modification.error.message] : []),
+              ...modification.diagnostics.map(({ message }) => message),
+            ])].join(' ') || status.text}
           </span>
           <span className="mode-hint">{modeHint}</span>
         </footer>

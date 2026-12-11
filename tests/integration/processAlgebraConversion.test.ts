@@ -1,18 +1,66 @@
 import { describe, expect, it } from 'vitest';
 import sample from '../../fixtures/rs-order-conversion.smd.json';
-import { convertDiagram } from '../../src/conversion/convertDiagram';
+import { convertDiagram, type ConvertibleDiagramKind } from '../../src/conversion/convertDiagram';
+import { backend } from '../../src/editor/backend';
 import { readProcessAlgebra } from '../../src/conversion/source';
-import { detectDiagramKind, type DiagramKind } from '../../src/shared/diagramContract';
+import { detectDiagramKind } from '../../src/shared/diagramContract';
 import { parseImportedJson } from '../../src/sequence/persistence/storage.js';
 import { computeInitialLayout } from '../../src/sequence/layout/layoutEngine.js';
 
 const project = readProcessAlgebra('Order preparation', sample.meta)!;
-const kinds: DiagramKind[] = ['state-machine', 'sequence', 'activity'];
+const kinds: ConvertibleDiagramKind[] = ['state-machine', 'sequence', 'activity'];
 const directions = kinds.flatMap((from) => kinds.filter((to) => to !== from).map((to) => [from, to] as const));
-const sourceFor = (kind: DiagramKind) => kind === 'activity'
+const sourceFor = (kind: ConvertibleDiagramKind) => kind === 'activity'
   ? { ...project, source: 'OrderPreparation = fork(i1 . C, i2 . C) >> join >> (i3 . C)' } : project;
 
+type DiagramInteractions = { interaction?: string }[];
+function interactions(document: { nodes?: DiagramInteractions; messages?: DiagramInteractions }, target: ConvertibleDiagramKind): string[] {
+  const entries = (target === 'sequence' ? document.messages : document.nodes) ?? [];
+  return entries.flatMap(({ interaction }) => interaction === undefined ? [] : [interaction]);
+}
+
 describe('Process Algebra in the unified workspace', () => {
+  it.each(directions)('renders strict order, choices, references, hierarchy and termination from %s to %s', (from, to) => {
+    const render = (source: string) => JSON.parse(convertDiagram({ ...project, source }, from, to).file);
+    const strict = render('System = i1 strict i2 strict i3 . C');
+    expect(interactions(strict, to)).toEqual(['i1', 'i2', 'i3']);
+
+    for (const alternative of [
+      '((guard[ok], -, behavior[i1]) . C) alt ((guard[retry], -, behavior[i2]) . C)',
+      '((guard[ok], -, behavior[i1]) . C) alt C',
+    ]) {
+      const choice = render(`System = (${alternative}) >> (i3 . C)`);
+      expect(interactions(choice, to).filter((name) => name === 'i3')).toHaveLength(1);
+      if (to === 'sequence') {
+        const fragment = choice.fragments.find(({ type }: { type: string }) => ['alt', 'opt'].includes(type));
+        expect(fragment.operands[0].guard).toBe('ok');
+      } else {
+        expect(choice.edges).toContainEqual(expect.objectContaining({ guard: 'ok' }));
+      }
+    }
+
+    const referenced = render('Prepare = i1 . C\nSystem = ref Prepare >> (i3 . C)');
+    if (to === 'sequence') expect(referenced.references).toContainEqual(expect.objectContaining({ label: 'Prepare' }));
+    else expect(referenced.nodes).toContainEqual(expect.objectContaining({ label: 'Prepare' }));
+    expect(interactions(referenced, to)).not.toContain('i1');
+
+    const nested = render('System = (["Review"]: (["Check"]: i1 . C)) >> (i3 . C)');
+    const groups = to === 'sequence' ? nested.fragments.map(({ headerNote }: { headerNote?: string }) => headerNote)
+      : nested.regions.map(({ label }: { label?: string }) => label);
+    expect(groups).toEqual(expect.arrayContaining(['Review', 'Check']));
+    expect(interactions(render('System = (i1 . C) >> (i3 . C)'), to)).toEqual(['i1', 'i3']);
+    expect(interactions(render('System = (i1 . 0) >> (i3 . C)'), to)).toEqual(['i1']);
+  });
+
+  it.each([['state-machine', 'activity'], ['sequence', 'state-machine']] as const)(
+    'round-trips a parallel document through %s and %s', (from, via) => {
+      const first = convertDiagram(project, from, via);
+      const middle = readProcessAlgebra(project.name, JSON.parse(first.file).meta)!;
+      const result = JSON.parse(convertDiagram(middle, via, from).file);
+      expect(interactions(result, from)).toEqual(['i1', 'i2', 'i3']);
+      expect(result.meta.source).toBe(project.source);
+    },
+  );
   it.each(directions)('converts %s to the native %s document', (from, to) => {
     const converted = convertDiagram(sourceFor(from), from, to);
     const document = JSON.parse(converted.file);
@@ -24,12 +72,28 @@ describe('Process Algebra in the unified workspace', () => {
     } else if (to === 'state-machine') {
       expect(document.layoutApplied).toBe(true);
       expect(document.regions.filter((region: { role: string }) => region.role === 'orthogonal-region')).toHaveLength(2);
+      expect(document.nodes.filter(({ umlKind }: { umlKind: string }) => umlKind === 'state')).toHaveLength(3);
+      expect(document.nodes.filter(({ pseudostateKind }: { pseudostateKind?: string }) => pseudostateKind === 'initial')).toHaveLength(3);
+      expect(backend.validateUmlDocument(document)).toEqual([]);
       expect(document.nodes.filter((node: { interaction: string }) => node.interaction === 'i3')).toHaveLength(1);
     } else {
       const { model } = parseImportedJson(converted.file, computeInitialLayout);
       expect(model.messages.map(({ interaction }) => interaction)).toEqual(['i1', 'i2', 'i3']);
       expect(model.fragments.find(({ type }) => type === 'par')?.operands).toHaveLength(2);
     }
+  });
+
+  it('routes a guarded first interaction through a choice and preserves the current wrapper mapping', () => {
+    const source = 'System = (guard[allowed], pre["setup"] post["cleanup"], name[i1]) . C';
+    const output = JSON.parse(convertDiagram({ ...project, source }, 'activity', 'state-machine').file);
+    const choice = output.nodes.find(({ pseudostateKind }: { pseudostateKind?: string }) => pseudostateKind === 'choice');
+    const actions = output.nodes.filter(({ umlKind }: { umlKind: string }) => umlKind === 'state');
+    expect(actions).toHaveLength(1);
+    expect(actions[0].behaviors).toMatchObject({ entry: ['setup'], exit: ['cleanup'] });
+    expect(output.edges).toContainEqual(expect.objectContaining({ source: choice.id, target: actions[0].id, guard: 'allowed' }));
+    expect(backend.validateUmlDocument(output)).toEqual([]);
+    const activity = JSON.parse(convertDiagram({ ...project, source }, 'state-machine', 'activity').file);
+    expect(activity.notes).toContainEqual(expect.objectContaining({ text: 'pre: setup\npost: cleanup' }));
   });
 
   it('keeps a named process as a reference and places it before its continuation', () => {

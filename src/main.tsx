@@ -4,8 +4,13 @@ import { App } from './App';
 import { readConversionPreview } from './conversion/preview';
 import './index.css';
 
+const preview = readConversionPreview(window);
+const expiredPreview = new URLSearchParams(window.location.search).has('converted') && !preview;
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App preview={readConversionPreview(window)} />
+    {expiredPreview
+      ? <p role="alert">轉換結果已失效。請回原視窗重新轉換。</p>
+      : <App preview={preview} />}
   </StrictMode>,
 );
