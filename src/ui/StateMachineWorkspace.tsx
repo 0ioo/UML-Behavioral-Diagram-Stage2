@@ -1,6 +1,7 @@
 /** The whole state machine editor, adapted for the Stage 2 unified shell. */
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { backend } from '../editor/backend';
+import { readProcessAlgebra } from '../conversion/source';
 import {
   deleteSavedStateMachine,
   listSavedStateMachines,
@@ -40,9 +41,26 @@ const DEFAULT_PRESET_INDEX = Math.max(
   presets.findIndex((p) => p.name.includes('uml-nested-orthogonal')),
 );
 
+function semanticShape(doc: StateMachineDocument) {
+  return JSON.stringify([
+    doc.nodes.map(({ x, y, width, height, ...node }) => node),
+    doc.edges.map(({ waypoints, labelOffset, ...edge }) => edge),
+    doc.regions.map(({ x, y, width, height, collapsed, collapsedPosition, collapsedRadius, separatorSegments, ...region }) => region),
+  ]);
+}
+
 export const StateMachineWorkspace = forwardRef<DiagramWorkspaceHandle, StateMachineWorkspaceProps>(
   function StateMachineWorkspace({ isActive = true }, ref) {
-    const [doc, setDoc] = useState<StateMachineDocument | null>(null);
+    const [doc, replaceDoc] = useState<StateMachineDocument | null>(null);
+    const setDoc: typeof replaceDoc = useCallback((value) => {
+      replaceDoc((previous) => {
+        const next = typeof value === 'function' ? value(previous) : value;
+        if (previous && next?.meta?.source && semanticShape(previous) !== semanticShape(next)) {
+          return { ...next, meta: { ...next.meta, sourceStale: true } };
+        }
+        return next;
+      });
+    }, []);
     const [docName, setDocName] = useState<string>(presets[DEFAULT_PRESET_INDEX]?.name ?? 'state-machine');
     const [selectedPreset, setSelectedPreset] = useState<number>(DEFAULT_PRESET_INDEX);
     const [comparison, setComparison] = useState<LayoutComparison | null>(null);
@@ -79,7 +97,7 @@ export const StateMachineWorkspace = forwardRef<DiagramWorkspaceHandle, StateMac
       (action: string, produce: () => OpenedDocument, nextName?: string) => {
         try {
           const opened = produce();
-          setDoc(opened.doc);
+          replaceDoc(opened.doc);
           if (nextName) setDocName(sanitizeDiagramName(nextName));
           setComparison(opened.comparison);
           editor.reset();
@@ -144,6 +162,9 @@ export const StateMachineWorkspace = forwardRef<DiagramWorkspaceHandle, StateMac
     useImperativeHandle(
       ref,
       () => ({
+        getProcessAlgebra() {
+          return readProcessAlgebra(docName, doc?.meta);
+        },
         importJsonText(text: string, filename: string) {
           startOpenRequest();
           const baseName = filename.replace(/(\.smd)?\.json$/i, '') || 'imported-state-machine';
@@ -163,7 +184,7 @@ export const StateMachineWorkspace = forwardRef<DiagramWorkspaceHandle, StateMac
           if (doc) editor.fitToView(doc);
         },
       }),
-      [direction, doc, editor, open, startOpenRequest],
+      [direction, doc, docName, editor, open, startOpenRequest],
     );
 
     const handleSaveBrowser = () => {
@@ -188,7 +209,7 @@ export const StateMachineWorkspace = forwardRef<DiagramWorkspaceHandle, StateMac
           fail('讀取瀏覽器存檔', new Error(`找不到存檔「${name}」`));
           return;
         }
-        setDoc(loaded);
+        replaceDoc(loaded);
         setDocName(name);
         setComparison(null);
         editor.reset();

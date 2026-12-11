@@ -58,12 +58,23 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
   // -------------------------------------------------------- undo / commit --
   function commit(before, opts) {
     if (before === snapshot()) return;
+    const previous = JSON.parse(before);
+    if (state.doc.meta.source && activityBehavior(previous) !== activityBehavior(state.doc)) {
+      state.doc.meta.sourceStale = true;
+    }
     state.undo.push(before);
     if (state.undo.length > 150) state.undo.shift();
     state.redo = [];
     state.dirty = true;
     if (!(opts && opts.keepState)) state.doc.meta.layoutState = 'modified';
     afterChange();
+  }
+  function activityBehavior(doc) {
+    return JSON.stringify([
+      doc.nodes.map(({ x, y, width, height, ...node }) => node),
+      doc.edges.map(({ waypoints, manual, ...edge }) => edge),
+      doc.regions || [],
+    ]);
   }
   function mutate(fn, opts) {
     const before = snapshot();
@@ -1140,6 +1151,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     render,
     fit,
     importJsonText,
+    getProcessAlgebra() { return state.doc ? { name: state.name, meta: state.doc.meta } : null; },
     destroy() {
       destroyed = true;
       clearTimeout(toastTimer);

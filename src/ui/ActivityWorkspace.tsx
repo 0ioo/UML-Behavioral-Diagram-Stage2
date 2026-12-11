@@ -1,6 +1,7 @@
 /** Unified Activity Diagram workspace (Groups Q&T Stage 1 3813259 + scoped mount + UI bugfixes). */
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { loadActivityEngine, type ActivityEditorInstance } from '../activity/loadActivityEngine';
+import { readProcessAlgebra } from '../conversion/source';
 import type { DiagramWorkspaceHandle } from '../shared/diagramContract';
 import './activity.css';
 
@@ -75,6 +76,10 @@ export const ActivityWorkspace = forwardRef<DiagramWorkspaceHandle, ActivityWork
         },
         fitToView() {
           instanceRef.current?.fit();
+        },
+        getProcessAlgebra() {
+          const current = instanceRef.current?.getProcessAlgebra();
+          return current ? readProcessAlgebra(current.name, current.meta) : null;
         },
       }),
       [],

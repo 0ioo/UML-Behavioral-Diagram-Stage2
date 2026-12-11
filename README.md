@@ -10,11 +10,11 @@
 - **三圖即時切換（零 `<iframe>`）**：頂部頁籤隨時切換 **State Machine**、**Sequence**、**Activity**，保留未儲存編輯與視角，並隔離鍵盤快捷鍵（`Delete`、`Escape`、`Ctrl+Z`、`Ctrl+S` 只作用於目前分頁）。
 - **全域 Smart Open（`Open File (Smart)`）**：在頂部直接開啟任意 `.json` 或 `.smd.json`，自動依 `format` 標頭或結構特徵辨識圖種、自動切換至對應分頁並載入。
 - **一致操作體驗**：三種圖表皆支援瀏覽器 `Save to Browser` / `開啟瀏覽器存檔`、`Open JSON`、`Save JSON`（三圖統一支援 `Ctrl+S` / `Cmd+S` 直接下載目前分頁 JSON）、`Export SVG`、`Auto Layout` 以及縮放（`−` / `%` / `+` / `Fit to View`）。
-- **Process Algebra 基礎預留**：統一存檔 `format`/`version` 標頭，並於節點／訊息保留 `interaction` 欄位與文件層級 `meta.source`。
+- **Convert To（Groups R&S）**：以目前圖表附帶的程序代數與互動定義進行跨圖轉換，在另一個視窗開啟目標圖表。
 
 ### 三種圖表工作區
 1. **State Machine Diagram（Groups M&N）**：
-   - 8 組內建範例（含 Group M 演算法基準與 Group N UML 2.5 範例）、LR/TB 雙向 Sugiyama 排版。
+   - 9 組內建範例（含 Group M 演算法基準、Group N UML 2.5 範例及 R&S 轉換範例）、LR/TB 雙向 Sugiyama 排版。
    - 支援 14 種 UML 元件（含 10 種偽狀態）、複合狀態、正交並行區域、右鍵收合／展開、右側 Inspector 屬性編輯與非阻斷 UML 2.5.1 即時診斷。
 2. **Sequence Diagram（Groups J&K 最新版 `ce23186`）**：
    - 7 組內建範例（含 Auto-Ordering、UML 2.5.1 Full Showcase、Login & Retry、Six-Lifeline Editing Demo 及 3 組 `Pretty / ...` 範例）。
@@ -45,7 +45,7 @@ npm run dev
 # TypeScript 型別檢查
 npm run typecheck
 
-# 自動化單元與整合測試（22 測試檔 / 221 項測試）
+# 自動化單元與整合測試
 npm test
 
 # 正式環境打包（輸出至 dist/）與本機預覽
@@ -66,6 +66,14 @@ py scripts/run_checks.py
 | **Sequence** | 本系統匯出 JSON（`format: "sequence-diagram"`）、J&K `LayoutModel` / `RawDiagram` JSON、Pretty Sequence（`algebra` + `model.participants`）JSON |
 | **Activity** | Q&T 存檔 JSON（`format: "activity-diagram-layout"` v1 / v2）、一般泳道活動圖 JSON、PrettyAD Diagram Model JSON |
 
+## 跨圖轉換（Groups R&S）
+
+在 State Machine 範例選單載入 `rs-order-conversion.smd.json`，在上方的 **Convert To** 選擇 Activity 或 Sequence，按 **Open Converted Diagram**。新的視窗使用目標編輯器顯示結果，並可再次轉換。原圖保留在原視窗。
+
+- State Machine 與 Sequence 可從圖表 JSON 的 `meta.source` 和 `meta.context` 讀取附帶的程序代數與互動定義。現有 Pretty Sequence 匯入會保留其程序代數與互動定義。Activity 也可直接使用現有的「程序代數…」建圖功能。
+- Sequence 目標需要互動定義中的發送者與接收者（`from`/`to` 或 `sender`/`receiver`）。缺少資料、修改圖的行為後來源已過期，或用到限制外的語法時，畫面會顯示原因。
+- 轉換核心來自 [Groups R&S 的 Process Algebra Converter](https://github.com/noobist-saiko/process-algebra-converter/tree/7c0754a75b68f736536f22c6d4d2441b0ea5d81e/src)，已納入 `src/conversion/core`。合組專案的 TypeScript 設定要求移除一個未使用的區域變數。
+
 ---
 
 ## 部署至 Vercel
@@ -83,15 +91,16 @@ UML-Behavioral-Diagram-Stage2/
 ├── INTEGRATION_REPORT.md               # Stage 2 整合架構、驗證數據與遺留項目報告
 ├── public/
 │   └── activity-lib/                   # Groups Q&T Activity 引擎（PrettyAD + Sugiyama + 作用域化 editor）
-├── fixtures/                           # State Machine 8 組內建範例（.json / .smd.json）
+├── fixtures/                           # State Machine 內建範例（.json / .smd.json）
 ├── src/
 │   ├── App.tsx                         # Stage 2 統一外殼（三頁籤切換 + 全域 Smart Open）
 │   ├── shared/                         # 三圖共通契約（diagramContract.ts、download.ts）
+│   ├── conversion/                     # R&S 程序代數轉換及目標圖表的資料轉接
 │   ├── ui/                             # StateMachineWorkspace、SequenceWorkspace、ActivityWorkspace 等
 │   ├── model/ & layout/ & editor/      # Groups M&N State Machine 核心引擎
 │   ├── sequence/                       # Groups J&K Sequence 最新引擎（含 pretty/ 與 nesting.js）
 │   └── activity/                       # Activity 腳本單例載入器（loadActivityEngine.ts）
-└── tests/                              # 22 組自動化測試（含 Stage 1 回歸 + Stage 2 整合、J 組幾何與靜態腳本語法驗證）
+└── tests/                              # Stage 1 回歸、Stage 2 整合與轉換測試
 ```
 
 詳細整合架構與尚未涵蓋之未來擴充項目請見 [INTEGRATION_REPORT.md](INTEGRATION_REPORT.md)。

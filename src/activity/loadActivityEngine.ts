@@ -11,6 +11,7 @@ export interface ActivityEditorInstance {
   render: () => void;
   fit: () => void;
   importJsonText: (text: string, filename: string) => boolean;
+  getProcessAlgebra: () => { name: string; meta: unknown } | null;
   destroy: () => void;
 }
 

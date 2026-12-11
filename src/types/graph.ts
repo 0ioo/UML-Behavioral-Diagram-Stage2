@@ -116,6 +116,7 @@ export interface StateMachineMeta {
   /** Optional original process-algebra source text for future unified PA integration. */
   source?: string;
   context?: Record<string, unknown>;
+  sourceStale?: boolean;
 }
 
 export interface StateMachineDocument {
