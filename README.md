@@ -20,8 +20,9 @@
    - 7 組內建範例（含 Auto-Ordering、UML 2.5.1 Full Showcase、Login & Retry、Six-Lifeline Editing Demo 及 3 組 `Pretty / ...` 範例）。
    - 完整 UML 2.5.1 渲染（對齊老師指定 J 組 `29f137e` 實心／開口箭頭與 `25×10` 五角形標籤幾何、8 種訊息箭頭、Actor / 立體型別生命線、Activation、12 種 Combined Fragment、可拖曳 `6 4` 虛線 Operand 分隔線與 Guard、`Ref`、`encloseChildren` 巢狀框自動包覆與寬標題／文字零重疊排版），支援 Pretty Sequence JSON 匯入、直接滑鼠滾輪縮放（含空白處拖曳平移）與 `Fit to View`。
 3. **Activity Diagram（Groups Q&T 最新版 `3813259`）**：
-   - 33 組內建範例（3 組圖資料＋30 組程序代數範例）與隨機圖產生器。
+   - 34 組內建範例（4 組圖資料＋30 組程序代數範例）與隨機圖產生器。
    - 支援泳道感知 Sugiyama 智慧排版與 PrettyAD 結構化排版、17 種 UML 節點符號、Pin、可中斷／結構化區域、註解、程序代數對話框、Undo/Redo 與 JSON/SVG/PNG 匯出。
+   - **階層子活動 Subactivity（Group I&P，`julie0128ni/activity_diagram_IP` @ `16ab261`）**：右鍵節點 **Create Subactivity Rooted Here**；右鍵虛線框 **Create Enclosing / Nested Subactivity**、**Modify Subactivity**（橘＝可移除、綠＝可加入、藍＝必須保留，右鍵 **Accept / Reject Update** 或 Esc）、**Remove Subactivity**（保留節點）。驗證單一入口、Fork/Join 不可被切開、巢狀不可部分重疊；破壞子活動的一般編輯會被擋下並還原。子活動存在同一份 Activity JSON 的 `hierarchies` 欄位，與 Undo/Redo、Save to Browser、Save JSON（Ctrl+S）、Smart Open、Export SVG/PNG 共用。範例選單內有「子活動 Subactivity 示範（三層巢狀）」。
 
 ---
 
@@ -45,7 +46,7 @@ npm run dev
 # TypeScript 型別檢查
 npm run typecheck
 
-# 自動化單元與整合測試（22 測試檔 / 221 項測試）
+# 自動化單元與整合測試（23 測試檔 / 249 項測試，含 Group I&P 子活動 28 項）
 npm test
 
 # 正式環境打包（輸出至 dist/）與本機預覽
@@ -64,7 +65,7 @@ py scripts/run_checks.py
 | :--- | :--- |
 | **State Machine** | 本系統匯出 JSON（`format: "state-machine-diagram"` / `schemaVersion: "1.0" | "1.1"`）、Group M 外部邏輯圖 JSON、Group N `*.smd.json`（`0.1.0-draft`） |
 | **Sequence** | 本系統匯出 JSON（`format: "sequence-diagram"`）、J&K `LayoutModel` / `RawDiagram` JSON、Pretty Sequence（`algebra` + `model.participants`）JSON |
-| **Activity** | Q&T 存檔 JSON（`format: "activity-diagram-layout"` v1 / v2）、一般泳道活動圖 JSON、PrettyAD Diagram Model JSON |
+| **Activity** | Q&T 存檔 JSON（`format: "activity-diagram-layout"` v1 / v2，可含 Group I&P `hierarchies`）、一般泳道活動圖 JSON（連線 `kind` 或 `type: "objectFlow"`）、PrettyAD Diagram Model JSON |
 
 ---
 
