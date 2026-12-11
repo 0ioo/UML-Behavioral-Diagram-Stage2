@@ -59,6 +59,31 @@ describe('Process Algebra in the unified workspace', () => {
     expect(sd.fragments).toContainEqual(expect.objectContaining({ type: 'opt', operands: [expect.objectContaining({ guard: 'ok' })] }));
   });
 
+  it('converts the built-in Activity T3 example and keeps both guards and action labels', () => {
+    const nativeT3 = {
+      ...project,
+      source: '(i1 . C) alt [approved, rejected] (i2 . C)',
+      context: { interactions: { i1: 'Approve Request', i2: 'Reject Request' } },
+    };
+    const smd = JSON.parse(convertDiagram(nativeT3, 'activity', 'state-machine').file);
+    const choice = smd.nodes.find(({ pseudostateKind }: { pseudostateKind?: string }) => pseudostateKind === 'choice');
+    expect(smd.edges.filter(({ source }: { source: string }) => source === choice.id))
+      .toEqual([['approved', 'Approve Request'], ['rejected', 'Reject Request']].map(([guard, label]) =>
+        expect.objectContaining({ guard, target: smd.nodes.find((node: { label?: string }) => node.label === label)?.id })));
+
+    const sd = JSON.parse(convertDiagram({ ...nativeT3, context: project.context }, 'activity', 'sequence').file);
+    expect(sd.fragments.find(({ type }: { type: string }) => type === 'alt').operands)
+      .toEqual([expect.objectContaining({ guard: 'approved' }), expect.objectContaining({ guard: 'rejected' })]);
+  });
+
+  it('preserves commas within a guard expression and rejects an incomplete guard list', () => {
+    const source = '(i1 . C) alt [allowed(i1, i2), rejected] (i2 . C)';
+    const output = JSON.parse(convertDiagram({ ...project, source }, 'activity', 'state-machine').file);
+    expect(output.edges).toContainEqual(expect.objectContaining({ guard: 'allowed ( i1 , i2 )' }));
+    expect(() => convertDiagram({ ...project, source: '(i1 . C) alt [approved] (i2 . C)' }, 'activity', 'state-machine'))
+      .toThrow(/requires exactly two guards/);
+  });
+
   it('refuses incomplete behavior, absent sequence endpoints, stale metadata and object flows', () => {
     expect(() => convertDiagram({ ...project, source: 'System = ref Missing' }, 'state-machine', 'activity')).toThrow(/undefined|missing/i);
     expect(() => convertDiagram({ ...project, context: {} }, 'state-machine', 'sequence')).toThrow(/sender and receiver/);

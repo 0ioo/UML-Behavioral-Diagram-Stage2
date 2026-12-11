@@ -164,11 +164,35 @@ class Parser {
     if (!first) return null;
 
     const branches: ExpressionNode[] = [first];
+    let guarded = false;
     while (this.match(TOKEN_TYPES.alt)) {
       const operator = this.previous();
+      const hasGuardList = this.check(TOKEN_TYPES.leftBracket);
+      if (guarded || (hasGuardList && branches.length !== 1)) {
+        this.report("PARSE_GUARDED_ALTERNATIVE_ARITY", "Group a guarded alternative with parentheses before adding another 'alt' branch.", operator);
+        return null;
+      }
+      const guards = hasGuardList ? this.parseBracketParts("alt", true) : null;
+      if (hasGuardList && !guards) return null;
+      if (guards && guards.length !== 2) {
+        this.report("PARSE_GUARDED_ALTERNATIVE_ARITY", "A guarded alternative requires exactly two guards.", operator);
+        return null;
+      }
       const right = this.parseOperandAfter(operator);
       if (!right) break;
-      branches.push(right);
+      if (guards) {
+        const leftGuarded = this.withEntryGuard(first, guards[0]);
+        const rightGuarded = this.withEntryGuard(right, guards[1]);
+        if (!leftGuarded || !rightGuarded) {
+          this.report("PARSE_UNSUPPORTED_GUARDED_BRANCH", "Each guarded branch must start with an interaction.", operator);
+          return null;
+        }
+        branches[0] = leftGuarded;
+        branches.push(rightGuarded);
+        guarded = true;
+      } else {
+        branches.push(right);
+      }
     }
 
     if (branches.length === 1) return first;
@@ -178,6 +202,41 @@ class Parser {
       span: mergeSpans(first.span, branches[branches.length - 1].span),
     };
     return node;
+  }
+
+  // Normalize PrettyAD's binary guard list to the shared interaction form.
+  private withEntryGuard(node: ExpressionNode, guard: string): ExpressionNode | null {
+    switch (node.kind) {
+      case "Interaction":
+        return {
+          ...node,
+          kind: "AugmentedInteraction",
+          metadata: { condition: { guard }, wrapper: null, behavior: { specification: node.name } },
+        };
+      case "AugmentedInteraction": {
+        const previous = node.metadata.condition?.guard;
+        return {
+          ...node,
+          metadata: {
+            ...node.metadata,
+            condition: { guard: previous ? `(${guard}) && (${previous})` : guard },
+          },
+        };
+      }
+      case "Parenthesized":
+      case "Region": {
+        const expression = this.withEntryGuard(node.expression, guard);
+        return expression && { ...node, expression };
+      }
+      case "Sequence":
+      case "ContinuationChain": {
+        const [first, ...rest] = node.elements;
+        const entry = this.withEntryGuard(first, guard);
+        return entry && { ...node, elements: [entry, ...rest] };
+      }
+      default:
+        return null;
+    }
   }
 
   private parseParallel(): ExpressionNode | null {
@@ -881,15 +940,33 @@ class Parser {
   }
 
   private parseBracketText(owner: string): string | null {
+    return this.parseBracketParts(owner)?.[0] ?? null;
+  }
+
+  private parseBracketParts(owner: string, splitGuards = false): string[] | null {
     if (!this.match(TOKEN_TYPES.leftBracket)) {
       this.report("PARSE_EXPECTED_LEFT_BRACKET", `Expected '[' after '${owner}'.`, this.peek());
       return null;
     }
-    const parts: string[] = [];
-    while (!this.check(TOKEN_TYPES.rightBracket) && !this.check(TOKEN_TYPES.eof) && !this.check(TOKEN_TYPES.newline)) {
-      parts.push(this.advance().lexeme);
+    const parts: string[][] = [[]];
+    const delimiters: TokenType[] = [];
+    while (!this.check(TOKEN_TYPES.eof) && !this.check(TOKEN_TYPES.newline)) {
+      const { type, lexeme } = this.peek();
+      if (type === TOKEN_TYPES.rightBracket && !delimiters.length) break;
+      if (splitGuards && type === TOKEN_TYPES.comma && !delimiters.length) {
+        parts.push([]);
+      } else {
+        if (type === TOKEN_TYPES.leftParen) delimiters.push(TOKEN_TYPES.rightParen);
+        if (type === TOKEN_TYPES.leftBracket) delimiters.push(TOKEN_TYPES.rightBracket);
+        if ((type === TOKEN_TYPES.rightParen || type === TOKEN_TYPES.rightBracket) && delimiters.pop() !== type) {
+          this.report("PARSE_MISMATCHED_CONDITION_DELIMITER", `Mismatched delimiter in ${owner}[...].`, this.peek());
+          return null;
+        }
+        parts[parts.length - 1].push(lexeme);
+      }
+      this.advance();
     }
-    if (parts.length === 0) {
+    if (parts.some((part) => part.length === 0)) {
       this.report("PARSE_EXPECTED_CONDITION", `Expected a condition in ${owner}[...].`, this.peek());
       return null;
     }
@@ -897,7 +974,7 @@ class Parser {
       this.report("PARSE_EXPECTED_RIGHT_BRACKET", `Expected ']' after the ${owner} condition.`, this.peek());
       return null;
     }
-    return parts.join(" ");
+    return parts.map((part) => part.join(" "));
   }
 
   private closeParen(message: string, fallback: SourceSpan): SourceSpan {
