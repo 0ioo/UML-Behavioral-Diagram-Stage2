@@ -10,6 +10,7 @@ import {
   type SavedStateMachineEntry,
 } from '../editor/browserStorage';
 import { DiagramCanvas } from '../editor/DiagramCanvas';
+import type { OutputAction, OutputScope } from '../editor/diagramOutput';
 import { openPreset, presets } from '../editor/presets';
 import {
   openExternalGraph,
@@ -27,11 +28,12 @@ import { ELEMENT_OPTIONS } from './elementOptions';
 import { Inspector } from './Inspector';
 import { MetricsPanel } from './MetricsPanel';
 import { StateMachineFileDialog } from './StateMachineFileDialog';
+import { StateMachineOutputDialog } from './StateMachineOutputDialog';
 import { Toolbar } from './Toolbar';
 
 const SVG_FILE_NAME = 'state-machine-diagram.svg';
 
-type FileDialog = { kind: 'replace'; apply: () => void } | { kind: 'save-as' };
+type FileDialog = { kind: 'replace'; apply: () => void } | { kind: 'save-as' } | { kind: 'output'; action: OutputAction };
 
 export interface StateMachineWorkspaceProps {
   isActive?: boolean;
@@ -54,6 +56,7 @@ export const StateMachineWorkspace = forwardRef<DiagramWorkspaceHandle, StateMac
     const [savedList, setSavedList] = useState<SavedStateMachineEntry[]>([]);
     const [saved, setSaved] = useState<{ doc: StateMachineDocument; name: string } | null>(null);
     const [fileDialog, setFileDialog] = useState<FileDialog | null>(null);
+    const [outputBusy, setOutputBusy] = useState(false);
     const dirty = doc !== null && (doc !== saved?.doc || docName !== saved.name);
     const currentDirty = useRef(dirty);
     useLayoutEffect(() => { currentDirty.current = dirty; }, [dirty]);
@@ -264,7 +267,7 @@ export const StateMachineWorkspace = forwardRef<DiagramWorkspaceHandle, StateMac
     };
 
     const submitFileDialog = (value: string) => {
-      if (!fileDialog) return;
+      if (!fileDialog || fileDialog.kind === 'output') return;
       if (fileDialog.kind === 'save-as') {
         const name = value.trim().replace(/\.json$/i, '');
         if (!name.trim()) return '請輸入新檔名。';
@@ -304,6 +307,33 @@ export const StateMachineWorkspace = forwardRef<DiagramWorkspaceHandle, StateMac
       }
     };
 
+    const outputDiagram = async (action: OutputAction, scope: OutputScope) => {
+      setFileDialog(null);
+      const canvas = editor.svgRef.current;
+      if (!doc || !canvas || outputBusy) return;
+      const { width, height } = canvas.getBoundingClientRect();
+      const { graph, viewport } = editor;
+      const filename = `${sanitizeDiagramName(docName)}-${scope === 'entire' ? 'entire' : 'current-view'}`;
+      setOutputBusy(true);
+      try {
+        const { prepareOutputDrawing, printDrawing, viewportBounds } = await import('../editor/diagramOutput');
+        const bounds = scope === 'current' ? viewportBounds(viewport, width, height) : undefined;
+        const drawing = prepareOutputDrawing(graph, bounds);
+        if (action === 'print') {
+          await printDrawing(drawing, filename);
+          notify('已開啟列印介面。');
+        } else {
+          const { exportDrawingPdf } = await import('../editor/diagramPdf');
+          await exportDrawingPdf(drawing, `${filename}.pdf`);
+          notify(`已匯出 ${filename}.pdf。`);
+        }
+      } catch (error) {
+        fail(action === 'print' ? '列印' : '匯出 PDF', error);
+      } finally {
+        setOutputBusy(false);
+      }
+    };
+
     const elementName = ELEMENT_OPTIONS.find((option) => option.value === editor.element)?.label;
     const modeHint =
       editor.mode === 'add-state'
@@ -336,6 +366,9 @@ export const StateMachineWorkspace = forwardRef<DiagramWorkspaceHandle, StateMac
           onSave={() => { if (!fileDialog) save(); }}
           onLoadSaved={(file) => openFile('載入儲存檔', file, openSavedDocument)}
           onExportSvg={exportImage}
+          onPrint={() => setFileDialog({ kind: 'output', action: 'print' })}
+          onExportPdf={() => setFileDialog({ kind: 'output', action: 'pdf' })}
+          outputBusy={outputBusy}
           onAutoLayout={autoLayout}
           onFitView={() => doc && editor.fitToView(doc)}
           onZoomIn={() => editor.zoomBy(1.2)}
@@ -397,7 +430,14 @@ export const StateMachineWorkspace = forwardRef<DiagramWorkspaceHandle, StateMac
           <span className="mode-hint">{modeHint}</span>
         </footer>
 
-        {isActive && fileDialog && (
+        {isActive && fileDialog?.kind === 'output' && (
+          <StateMachineOutputDialog
+            action={fileDialog.action}
+            onConfirm={(scope) => void outputDiagram(fileDialog.action, scope)}
+            onCancel={() => setFileDialog(null)}
+          />
+        )}
+        {isActive && fileDialog && fileDialog.kind !== 'output' && (
           <StateMachineFileDialog
             key={fileDialog.kind}
             kind={fileDialog.kind}

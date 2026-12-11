@@ -29,7 +29,7 @@ export function StateMachineFileDialog({ kind, name, onCancel, onSubmit, onDisca
   return (
     <dialog
       ref={dialogRef}
-      className="unified-modal state-machine-file-dialog"
+      className="unified-modal state-machine-dialog"
       aria-labelledby="state-machine-file-title"
       onCancel={(event) => {
         event.preventDefault();

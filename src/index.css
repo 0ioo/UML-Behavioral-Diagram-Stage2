@@ -643,17 +643,51 @@ button:disabled {
   font-size: 0.98rem;
 }
 
-.state-machine-file-dialog::backdrop {
+.state-machine-dialog::backdrop {
   background: rgba(15, 23, 42, 0.45);
 }
 
-.state-machine-file-dialog .saved-actions {
+.state-machine-dialog .saved-actions {
   justify-content: flex-end;
   margin-top: 0.85rem;
 }
 
-.state-machine-file-dialog [role='alert'] {
+.state-machine-dialog [role='alert'] {
   color: #b91c1c;
+}
+
+.state-machine-output-options {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.state-machine-output-options label {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 44px;
+  padding: 0.35rem;
+  cursor: pointer;
+}
+
+.state-machine-output-options label:focus-within {
+  background: #eef2ff;
+}
+
+.state-machine-output-options small {
+  display: block;
+  color: #4b5563;
+}
+
+.state-machine-output-stage {
+  position: fixed;
+  top: 0;
+  left: -10000px;
+  width: 1px;
+  height: 1px;
+  border: 0;
+  pointer-events: none;
 }
 
 .saved-items-list {

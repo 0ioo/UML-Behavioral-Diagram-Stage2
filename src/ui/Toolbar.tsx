@@ -22,6 +22,9 @@ export interface ToolbarProps {
   onSave: () => void;
   onLoadSaved: (file: File) => void;
   onExportSvg: () => void;
+  onPrint: () => void;
+  onExportPdf: () => void;
+  outputBusy: boolean;
   onAutoLayout: () => void;
   onFitView: () => void;
   onZoomIn: () => void;
@@ -83,6 +86,8 @@ export function Toolbar(props: ToolbarProps) {
         <button type="button" onClick={props.onExportSvg} disabled={!props.hasDocument} title="匯出獨立 UML SVG 圖片">
           Export SVG
         </button>
+        <button type="button" onClick={props.onPrint} disabled={!props.hasDocument || props.outputBusy}>Print...</button>
+        <button type="button" onClick={props.onExportPdf} disabled={!props.hasDocument || props.outputBusy}>Export to PDF...</button>
       </div>
 
       <div className="toolbar-group">
