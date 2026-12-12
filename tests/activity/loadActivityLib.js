@@ -1,3 +1,4 @@
+import { stageActivityEdit } from '../../src/shared/hierarchy/adapters/activity/model';
 /**
  * Loads the classic UMD scripts in public/activity-lib as CommonJS inside Node.
  * The package is "type": "module", so Node would otherwise treat them as ES modules.
@@ -16,6 +17,6 @@ export function loadActivityLib(rel) {
   cache.set(file, module);
   const code = fs.readFileSync(file, 'utf8');
   const localRequire = id => loadActivityLib(path.relative(LIB, path.resolve(path.dirname(file), id.endsWith('.js') ? id : id + '.js')));
-  new Function('module', 'exports', 'require', code).call(module.exports, module, module.exports, localRequire);
+  new Function('module', 'exports', 'require', 'AFIStageActivityEdit', code).call(module.exports, module, module.exports, localRequire, stageActivityEdit);
   return module.exports;
 }

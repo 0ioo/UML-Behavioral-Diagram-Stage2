@@ -1,3 +1,4 @@
+import { stageActivityEdit } from '../shared/hierarchy/adapters/activity/model';
 /**
  * Sequential singleton script loader for Groups Q&T's Activity Diagram engine
  * (PrettyAD renderer + Sugiyama swimlane layout + scoped mountActivityEditor).
@@ -69,6 +70,8 @@ function appendScript(src: string): Promise<void> {
 export function loadActivityEngine(): Promise<void> {
   if (typeof window !== 'undefined') {
     publishActivityHierarchyBridge(window);
+    // Temporary I1 service until I3 publishes the typed bridge.
+    Object.assign(window, { AFIStageActivityEdit: stageActivityEdit });
     if (typeof window.mountActivityEditor === 'function') return Promise.resolve();
   }
   if (!loadPromise) {
