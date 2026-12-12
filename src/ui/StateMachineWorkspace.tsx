@@ -28,6 +28,9 @@ import {
 } from '../editor/session';
 import { projectSubmachine } from '../editor/submachineOutput';
 import { hierarchyModel, useDiagramInteraction } from '../editor/useDiagramInteraction';
+import { smdViewAdapter } from '../shared/hierarchy/adapters/smd/view';
+import type { Visibility } from '../shared/hierarchy/view/visibility';
+import type { HierarchyViewState } from '../shared/hierarchy/contracts/view';
 import type { DiagramWorkspaceHandle } from '../shared/diagramContract';
 import { downloadFile } from '../shared/download';
 import type { LayoutComparison, LayoutDirection, LayoutMetrics, StateMachineDocument, VisibleGraph } from '../types/graph';
@@ -63,6 +66,11 @@ export interface StateMachineWorkspaceProps {
   isActive?: boolean;
 }
 
+export interface StateMachineWorkspaceHandle extends DiagramWorkspaceHandle {
+  getVisibleHierarchy(): Visibility | null;
+  reconcileHierarchyView(state: HierarchyViewState): HierarchyViewState;
+}
+
 const DEFAULT_PRESET_INDEX = Math.max(
   0,
   presets.findIndex((p) => p.name.includes('uml-nested-orthogonal')),
@@ -76,9 +84,10 @@ function semanticShape(doc: StateMachineDocument) {
   ]);
 }
 
-export const StateMachineWorkspace = forwardRef<DiagramWorkspaceHandle, StateMachineWorkspaceProps>(
+export const StateMachineWorkspace = forwardRef<StateMachineWorkspaceHandle, StateMachineWorkspaceProps>(
   function StateMachineWorkspace({ isActive = true }, ref) {
     const [doc, replaceDoc] = useState<StateMachineDocument | null>(null);
+    const [view, setView] = useState<HierarchyViewState>({ currentId: null, selectedId: null, expansion: {} });
     const setDoc: typeof replaceDoc = useCallback((value) => {
       replaceDoc((previous) => {
         const next = typeof value === 'function' ? value(previous) : value;
@@ -95,10 +104,13 @@ export const StateMachineWorkspace = forwardRef<DiagramWorkspaceHandle, StateMac
     const [direction, setDirection] = useState<LayoutDirection>('LR');
     const [savedModalOpen, setSavedModalOpen] = useState(false);
     const [savedList, setSavedList] = useState<SavedStateMachineEntry[]>([]);
-    const [saved, setSaved] = useState<{ doc: StateMachineDocument; name: string } | null>(null);
+    const [saved, setSaved] = useState<{ doc: StateMachineDocument; name: string; expansion: HierarchyViewState['expansion'] } | null>(null);
     const [fileDialog, setFileDialog] = useState<FileDialog | null>(null);
     const [outputBusy, setOutputBusy] = useState(false);
-    const dirty = doc !== null && (doc !== saved?.doc || docName !== saved.name);
+    const dirty = doc !== null && (doc !== saved?.doc || docName !== saved.name ||
+      Object.keys(view.expansion).length !== Object.keys(saved.expansion).length ||
+      Object.entries(view.expansion).some(([id, expanded]) =>
+        saved.expansion[id as keyof typeof saved.expansion] !== expanded));
     const currentDirty = useRef(dirty);
     useLayoutEffect(() => { currentDirty.current = dirty; }, [dirty]);
 
@@ -107,11 +119,11 @@ export const StateMachineWorkspace = forwardRef<DiagramWorkspaceHandle, StateMac
       const safeName = sanitizeDiagramName(name);
       const filename = `${safeName}.json`;
       downloadFile(filename, backend.exportDocument({
-        ...candidate,
+        ...smdViewAdapter.apply(candidate, view),
         meta: { ...candidate.meta, name: safeName },
       }), 'application/json');
       setDocName(safeName);
-      setSaved({ doc: candidate, name: safeName });
+      setSaved({ doc: candidate, name: safeName, expansion: view.expansion });
       return filename;
     };
     const modification = useHierarchyModification(doc, membershipSessions, downloadDocument, setDoc, notify);
@@ -119,7 +131,7 @@ export const StateMachineWorkspace = forwardRef<DiagramWorkspaceHandle, StateMac
     const applyEditorDocument = useCallback((next: StateMachineDocument) => {
       setDoc((previous) => previous ? reconcileHierarchyEdit(previous, next) : next);
     }, []);
-    const editor = useDiagramInteraction(doc, applyEditorDocument, notify, direction, isActive && !fileDialog, modification);
+    const editor = useDiagramInteraction(doc, applyEditorDocument, notify, view, setView, direction, isActive && !fileDialog, modification);
     const labels = useTransitionLabels({ doc, setDoc, editor, notify, isModifying });
     const lastMetrics = useRef<LayoutMetrics | null>(null);
     const didInit = useRef(false);
@@ -132,10 +144,10 @@ export const StateMachineWorkspace = forwardRef<DiagramWorkspaceHandle, StateMac
       if (editor.isDragging && lastMetrics.current) {
         return lastMetrics.current;
       }
-      const evaluated = backend.evaluateLayout(doc);
+      const evaluated = backend.evaluateLayout(editor.viewDocument ?? doc);
       lastMetrics.current = evaluated;
       return evaluated;
-    }, [doc, editor.isDragging]);
+    }, [doc, editor.viewDocument, editor.isDragging]);
 
     const fail = useCallback(
       (action: string, error: unknown) =>
@@ -149,13 +161,14 @@ export const StateMachineWorkspace = forwardRef<DiagramWorkspaceHandle, StateMac
       else apply();
     }, []);
 
-    const showOpened = useCallback((opened: OpenedDocument, message: string) => {
+    const showOpened = useCallback((opened: OpenedDocument, message: string, nextView: HierarchyViewState) => {
       // Opening a document is not an edit: it must not mark its process algebra stale.
       replaceDoc(opened.doc);
+      setView(nextView);
       setComparison(opened.comparison);
       modification.clear();
       editor.reset();
-      requestAnimationFrame(() => editor.fitToView(opened.doc));
+      requestAnimationFrame(() => editor.fitToView(opened.doc, nextView));
       notify(opened.notice ?? message);
     }, [editor, modification, notify]);
 
@@ -166,8 +179,9 @@ export const StateMachineWorkspace = forwardRef<DiagramWorkspaceHandle, StateMac
           const name = sanitizeDiagramName(nextName);
           confirmReplacement(() => {
             setDocName(name);
-            setSaved(isClean ? { doc: opened.doc, name } : null);
-            showOpened(opened, `${action}完成。`);
+            const nextView = smdViewAdapter.read(opened.doc);
+            setSaved(isClean ? { doc: opened.doc, name, expansion: nextView.expansion } : null);
+            showOpened(opened, `${action}完成。`, nextView);
             afterOpen?.();
           });
         } catch (error) {
@@ -251,6 +265,8 @@ export const StateMachineWorkspace = forwardRef<DiagramWorkspaceHandle, StateMac
     useImperativeHandle(
       ref,
       () => ({
+        getVisibleHierarchy: () => editor.visibleHierarchy,
+        reconcileHierarchyView: editor.reconcileHierarchyView,
         getProcessAlgebra() {
           return readProcessAlgebra(docName, doc?.meta);
         },
@@ -273,9 +289,9 @@ export const StateMachineWorkspace = forwardRef<DiagramWorkspaceHandle, StateMac
     const handleSaveBrowser = () => {
       if (!doc) return;
       try {
-        const entry = saveStateMachineLayout(docName, doc);
+        const entry = saveStateMachineLayout(docName, smdViewAdapter.apply(doc, view));
         setDocName(entry.name);
-        setSaved({ doc, name: entry.name });
+        setSaved({ doc, name: entry.name, expansion: view.expansion });
         notify(`已儲存「${entry.name}」至瀏覽器 (${new Date(entry.savedAt).toLocaleTimeString()})。`);
       } catch (error) {
         fail('瀏覽器儲存', error);
@@ -345,7 +361,7 @@ export const StateMachineWorkspace = forwardRef<DiagramWorkspaceHandle, StateMac
     const autoLayout = () => {
       if (!doc || isModifying) return;
       try {
-        showOpened(runAutoLayout(doc, { direction }), '自動排版完成。');
+        showOpened(runAutoLayout(doc, { direction }), '自動排版完成。', view);
       } catch (error) {
         fail('自動排版', error);
       }
@@ -504,10 +520,10 @@ export const StateMachineWorkspace = forwardRef<DiagramWorkspaceHandle, StateMac
               </label>
             </section>
             <Inspector
-              doc={doc}
+              doc={editor.viewDocument}
               selection={editor.selection}
               direction={direction}
-              onChange={applyEditorDocument}
+              onChange={editor.applyViewEdit}
               onToggleCollapse={editor.toggleCollapse}
               onDelete={editor.remove}
             />
