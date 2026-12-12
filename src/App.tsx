@@ -10,7 +10,7 @@ import { ActivityWorkspace } from './ui/ActivityWorkspace';
 import { BlockDefinitionWorkspace } from './ui/BlockDefinitionWorkspace';
 import { FileButton } from './ui/FileButton';
 import { SequenceWorkspace } from './ui/SequenceWorkspace';
-import { StateMachineWorkspace } from './ui/StateMachineWorkspace';
+import { StateMachineWorkspace, type StateMachineWorkspaceHandle } from './ui/StateMachineWorkspace';
 
 const TABS: Array<{ id: DiagramKind; label: string; subtitle: string }> = [
   { id: 'state-machine', label: 'State Machine Diagram', subtitle: '狀態機圖' },
@@ -35,7 +35,7 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
   const [previewLink, setPreviewLink] = useState<string | null>(null);
 
   const shellRef = useRef<HTMLDivElement>(null);
-  const smRef = useRef<DiagramWorkspaceHandle>(null);
+  const smRef = useRef<StateMachineWorkspaceHandle>(null);
   const seqRef = useRef<DiagramWorkspaceHandle>(null);
   const actRef = useRef<DiagramWorkspaceHandle>(null);
   const bddRef = useRef<DiagramWorkspaceHandle>(null);
