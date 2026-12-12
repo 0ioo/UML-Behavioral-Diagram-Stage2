@@ -3,6 +3,8 @@
  * (PrettyAD renderer + Sugiyama swimlane layout + scoped mountActivityEditor).
  */
 
+import { publishActivityHierarchyBridge } from '../shared/hierarchy/adapters/activity/bridge';
+
 export interface ActivityEditorOptions {
   isActive?: () => boolean;
 }
@@ -65,8 +67,9 @@ function appendScript(src: string): Promise<void> {
 }
 
 export function loadActivityEngine(): Promise<void> {
-  if (typeof window !== 'undefined' && typeof window.mountActivityEditor === 'function') {
-    return Promise.resolve();
+  if (typeof window !== 'undefined') {
+    publishActivityHierarchyBridge(window);
+    if (typeof window.mountActivityEditor === 'function') return Promise.resolve();
   }
   if (!loadPromise) {
     const base = (import.meta.env.BASE_URL || '/').replace(/\/?$/, '/');

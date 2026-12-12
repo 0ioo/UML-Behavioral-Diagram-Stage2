@@ -127,3 +127,7 @@ UML-Behavioral-Diagram-Stage2/
 ```
 
 詳細整合架構與尚未涵蓋之未來擴充項目請見 [INTEGRATION_REPORT.md](INTEGRATION_REPORT.md)。
+
+## AFI Task 3 階層管理整合
+
+請使用 [AFI 共同儲存庫](https://github.com/yyyunx/AFI-Hierarchy-Consolidation)。共同 Base 提供 [架構](docs/task3/ARCHITECTURE.md)、[API 契約](docs/task3/API-CONTRACTS.md)、[九人分工](docs/task3/WORK-ASSIGNMENTS.md)、[開發](docs/task3/DEVELOPMENT-GUIDE.md)、[整合](docs/task3/INTEGRATION-GUIDE.md) 與 [測試紀錄](docs/task3/BASELINE-TESTS.md)。
