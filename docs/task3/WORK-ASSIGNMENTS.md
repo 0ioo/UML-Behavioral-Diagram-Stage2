@@ -16,6 +16,8 @@
 
 A3、F3、I3 共管 `contracts/view.ts`，分別負責焦點、展開、可見性。既有檔案有共同接點時由責任人各改指定函式，如 A1 維護 parent 資料，A3 接入包含與畫面；AD I1 修改寫回、I2 修改驗證、I3 修改顯示及載入。共用型別介面變更須同步更新 docs、fixture 與 mock。
 
+F1 的正式共用查詢及 SMD 串接已交付，可直接使用 [F1 API 和驗收紀錄](F1-IMPLEMENTATION.md)。
+
 - Task 2（KN）由 F3/A3 提供階層結構與可見資料。
 - Task 5（EOT）由 F2/I3 對接交易、歷史與焦點。
 - Task 6（BC）由 A1/I1 確認 ID 與文件相容。

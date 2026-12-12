@@ -2,6 +2,8 @@
 
 上游基準為 `ATOMIC-138/UML-Behavioral-Diagram-Stage2` 的 `3c45ba556e0564ae628fec02bef7a5050369a1c5`。Base 包含型別、模組入口、測試替身和 AD 載入握手。原編輯器仍使用現有操作。
 
+F1 已將 SMD 的成員、父子關係和 transition scope 查詢接到共用索引。查詢的正式入口和其他圖種的呼叫方式見 [F1 交付](F1-IMPLEMENTATION.md)。
+
 | 項目 | SMD | AD | SD |
 |---|---|---|---|
 | 資料／識別 | `graph.ts` 的 Region/State ID，`RegionNode.parentId`、`StateNode.regionId`；UML Composite 可含正交 lane | `hierarchy.js` 的 `hierarchies`、`id/parentId/childIds/memberNodes`；`memberNodes` 是遞迴集合，還有 entry、邊界 control/object flow 與 interface | `pretty/adapter.js` 保留 AST parent、occurrence ID 和 operand；`layoutEngine.js` 與 `nesting.js` 對舊資料用嚴格集合包含 |

@@ -39,3 +39,5 @@ expect(query.build(snapshot).ok).toBe(true);
 ```
 
 各 adapter 以 `vi.fn<AdapterType['method']>()` 注入原生 fixtures。Mock 依賴設在 tests，正式編輯器沿用既有流程。
+
+F1 已提供 `hierarchyQuery.build(snapshot)` 的正式實作。完整查詢、回傳順序、LCA 歧義與 revision 重建規則見 [F1 交付](F1-IMPLEMENTATION.md)。
