@@ -56,55 +56,38 @@ function splitParallelGroup(groups,members){
 }
 function walk(d,root,allowed){const seen=new Set(),q=[root];while(q.length){const n=q.shift();if(seen.has(n)||!allowed.has(n))continue;seen.add(n);for(const e of d.edges)if(e.from===n)q.push(e.to);}return seen;}
 function ancestors(d,id){const a=new Set();while(id&&!a.has(id)){a.add(id);id=get(d,id)?.parentId;}return a;}
+function validateSemantics(d,ids,root,groups){
+ const s=new Set(ids);
+ if(!s.has(root))return {ok:false,code:'INVALID_ENTRY',message:'A region must contain a valid entry and at least one node.'};
+ if(walk(d,root,s).size!==s.size)return {ok:false,code:'UNREACHABLE',message:'Multiple independent entry branches or unreachable members.'};
+ const incoming=d.edges.filter(e=>!s.has(e.from)&&s.has(e.to));
+ if(incoming.some(e=>type(e)==='control'&&e.to!==root))return {ok:false,code:'SIDE_ENTRY',message:'External control flow enters a non-entry node.'};
+ for(const n of d.nodes.filter(n=>s.has(n.id)&&(n.type==='join'||groups.some(g=>g.implicit&&g.join===n.id)))){const es=d.edges.filter(e=>e.to===n.id&&type(e)==='control');if(es.some(e=>s.has(e.from))&&es.some(e=>!s.has(e.from)))return {ok:false,code:'SPLIT_PARALLEL',message:n.type==='join'?'Join would mix internal and external parallel branches.':`Action ${n.id} may synchronize parallel control inputs across the boundary.`};}
+ const split=splitParallelGroup(groups,s);
+ if(split)return {ok:false,code:'SPLIT_PARALLEL',message:`Fork ${split.fork} has parallel branches to ${split.implicit?'synchronizing action':'join'} ${split.join} on both sides of the boundary. Include all branch starts or leave them all outside.`};
+ return {ok:true};
+}
 function validate(d,ids,root,parentId=null,editingId=null,childIds=[],groups=parallelGroups(d)){
  const s=new Set(ids), all=new Set(d.nodes.map(n=>n.id));
  if(!s.size||!s.has(root)||!subset(s,all))return {ok:false,message:'A region must contain a valid entry and at least one node.'};
  if(s.size!==ids.length)return {ok:false,message:'Duplicate member node.'};
  const p=get(d,parentId);if(parentId&&(!p||!subset(s,new Set(p.memberNodes))))return {ok:false,message:'Cannot cross the parent boundary.'};
- if(walk(d,root,s).size!==s.size)return {ok:false,message:'Multiple independent entry branches or unreachable members.'};
- const incoming=d.edges.filter(e=>!s.has(e.from)&&s.has(e.to));
- if(incoming.some(e=>type(e)==='control'&&e.to!==root))return {ok:false,message:'External control flow enters a non-entry node.'};
- for(const n of d.nodes.filter(n=>s.has(n.id)&&(n.type==='join'||groups.some(g=>g.implicit&&g.join===n.id)))){const es=d.edges.filter(e=>e.to===n.id&&type(e)==='control');if(es.some(e=>s.has(e.from))&&es.some(e=>!s.has(e.from)))return {ok:false,message:n.type==='join'?'Join would mix internal and external parallel branches.':`Action ${n.id} may synchronize parallel control inputs across the boundary.`};}
- const split=splitParallelGroup(groups,s);
- if(split)return {ok:false,message:`Fork ${split.fork} has parallel branches to ${split.implicit?'synchronizing action':'join'} ${split.join} on both sides of the boundary. Include all branch starts or leave them all outside.`};
  const anc=ancestors(d,parentId), children=new Set(childIds);
  for(const h of list(d)){if(h.id===editingId||anc.has(h.id))continue;const m=new Set(h.memberNodes);const parents=ancestors(d,h.parentId);const child=children.has(h.id)||parents.has(editingId)||[...children].some(id=>parents.has(id));
  if(child&&!subset(m,s))return {ok:false,message:'Cannot split or exclude an existing child hierarchy.'};
  if(!child&&overlap(s,m)&&!subset(m,s))return {ok:false,message:'Hierarchies cannot partially overlap.'};
  }
- return {ok:true};
+ return validateSemantics(d,ids,root,groups);
 }
 function validateDocument(d){
- const records=d.hierarchies??[];
- if(!Array.isArray(records))return {ok:false,message:'Invalid hierarchy records.'};
- const byId=new Map();
- for(const h of records){
-  if(!h||typeof h.id!=='string'||!h.id||!Array.isArray(h.memberNodes))return {ok:false,message:'Invalid hierarchy record.'};
-  if(byId.has(h.id))return {ok:false,message:`Duplicate hierarchy ID: ${h.id}.`};
-  byId.set(h.id,h);
- }
- if(!records.length)return {ok:true};
- const chains=new Map();
- for(const h of records){
-  const seen=new Set([h.id]);
-  for(let id=h.parentId;id!=null;id=byId.get(id).parentId){
-   if(!byId.has(id))return {ok:false,message:`Missing parent hierarchy: ${id}.`};
-   if(seen.has(id))return {ok:false,message:`Parent cycle involving hierarchy ${h.id}.`};
-   seen.add(id);
-  }
-  chains.set(h.id,seen);
- }
  const groups=parallelGroups(d);
- for(const [i,h] of records.entries()){
-  const result=validate(d,h.memberNodes,h.entryNode,h.parentId,h.id,[],groups);
-  if(!result.ok)return result;
-  const members=new Set(h.memberNodes);
-  for(const other of records.slice(i+1)){
-   if(chains.get(h.id).has(other.id)||chains.get(other.id).has(h.id))continue;
-   if(overlap(members,new Set(other.memberNodes)))return {ok:false,message:`Unrelated hierarchies ${h.id} and ${other.id} overlap.`};
-  }
- }
- return {ok:true};
+ const validateNative=typeof module==='object'?module.validateNative:window.AFIValidateActivity;
+ if(typeof validateNative!=='function')return {ok:false,message:'Activity hierarchy validation is unavailable.'};
+ const checked=validateNative(d,(doc,ids,root)=>validateSemantics(doc,ids,root,groups));
+ if(checked.ok)return {ok:true};
+ const error=checked.error;
+ const message=error.code==='UNKNOWN_MEMBER'?'A region must contain a valid entry and known members.':error.message;
+ return {ok:false,message,error};
 }
 function maximal(d,root,parentId=null){const allowed=new Set(parentId?get(d,parentId).memberNodes:d.nodes.map(n=>n.id));let s=walk(d,root,allowed);const anc=ancestors(d,parentId),groups=parallelGroups(d);
  const joinInputs=(d.nodes.some(n=>n.id===root&&n.type==='join')||groups.some(g=>g.implicit&&g.join===root))

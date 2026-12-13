@@ -4,6 +4,7 @@ import { stageActivityEdit } from '../shared/hierarchy/adapters/activity/model';
  * (PrettyAD renderer + Sugiyama swimlane layout + scoped mountActivityEditor).
  */
 
+import { validateNative } from '../shared/hierarchy/adapters/activity/rules';
 import { publishActivityHierarchyBridge } from '../shared/hierarchy/adapters/activity/bridge';
 
 export interface ActivityEditorOptions {
@@ -69,6 +70,7 @@ function appendScript(src: string): Promise<void> {
 
 export function loadActivityEngine(): Promise<void> {
   if (typeof window !== 'undefined') {
+    Object.assign(window, { AFIValidateActivity: validateNative });
     publishActivityHierarchyBridge(window);
     // Temporary I1 service until I3 publishes the typed bridge.
     Object.assign(window, { AFIStageActivityEdit: stageActivityEdit });
