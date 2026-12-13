@@ -23,4 +23,9 @@ export interface DiagnosticsApi {
   warning(details: Omit<WarningDiagnostic, 'severity'>): WarningDiagnostic;
 }
 
-// TODO(A2): Agree code catalog with I2 and F2, then implement diagnostic construction.
+
+/** The severity is assigned last, so extra runtime properties cannot override it. */
+export const diagnostics: DiagnosticsApi = {
+  error: details => ({ ...details, severity: 'error' }),
+  warning: details => ({ ...details, severity: 'warning' }),
+};

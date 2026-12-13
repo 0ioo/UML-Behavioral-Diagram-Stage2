@@ -133,3 +133,5 @@ UML-Behavioral-Diagram-Stage2/
 請使用 [AFI 共同儲存庫](https://github.com/yyyunx/AFI-Hierarchy-Consolidation)。共同 Base 提供 [架構](docs/task3/ARCHITECTURE.md)、[API 契約](docs/task3/API-CONTRACTS.md)、[九人分工](docs/task3/WORK-ASSIGNMENTS.md)、[開發](docs/task3/DEVELOPMENT-GUIDE.md)、[整合](docs/task3/INTEGRATION-GUIDE.md) 與 [測試紀錄](docs/task3/BASELINE-TESTS.md)。
 
 F1 的共用階層索引、查詢與 SMD 整合已完成。呼叫範例、複雜度及測試紀錄見 [F1 交付](docs/task3/F1-IMPLEMENTATION.md)。
+
+Task 3 Group A 合併： [Group A merge report](docs/task3/GROUP-A-MERGE.md) / [A1 normalization](docs/task3/A1-IMPLEMENTATION.md) / [A2 validation](docs/task3/A2-IMPLEMENTATION.md) / [A3 navigation](docs/task3/A3-IMPLEMENTATION.md). I3 visibility/bridge 和全量建置仍需共同驗收。

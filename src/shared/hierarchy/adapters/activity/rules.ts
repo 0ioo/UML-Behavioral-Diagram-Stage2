@@ -1,10 +1,10 @@
 // Owner: I2.
 import type { SemanticRules } from '../../validation/transactions';
-import type { ActivityDocument } from './model';
+import { activitySnapshot, type ActivityDocument } from './model';
 
 export type ActivityRules = SemanticRules<ActivityDocument>;
 
-import type { HierarchyId, MemberId, HierarchySnapshot } from '../../contracts/types';
+import type { HierarchyId } from '../../contracts/types';
 import { hierarchyQuery } from '../../core';
 import { defaultDiagnostics, structure } from '../../validation/structure';
 import type { DiagnosticsApi, Result } from '../../validation/diagnostics';
@@ -42,7 +42,6 @@ export function createActivityRules(check: NativeCheck, diagnostics: Diagnostics
 }
 
 const hid = (id: string): HierarchyId => `activity:hierarchy:${id}`;
-const mid = (id: string): MemberId => `activity:member:${id}`;
 
 // Native memberNodes are inclusive. Check child scope before projecting to direct IDs.
 export function validateNative(doc: ActivityDocument, check: NativeCheck): Result<void> {
@@ -53,30 +52,15 @@ export function validateNative(doc: ActivityDocument, check: NativeCheck): Resul
       !Array.isArray(h.memberNodes) || h.memberNodes.some((id: unknown) => typeof id !== 'string') ||
       (h.parentId != null && typeof h.parentId !== 'string')))
     return fail('INVALID_RECORD', 'Invalid hierarchy records.');
-  const direct = new Map<string, Set<string>>();
-  for (const h of records) {
-    const set = new Set<string>(h.memberNodes);
-    if (set.size !== h.memberNodes.length) return fail('INVALID_MEMBERSHIP', 'Duplicate member node.', [hid(h.id)]);
-    direct.set(h.id, set);
-  }
   const all = new Map(records.map(h => [h.id, new Set(h.memberNodes)]));
   for (const h of records) {
-    if (h.parentId == null || !all.has(h.parentId)) continue;
-    for (const id of h.memberNodes) {
-      if (!all.get(h.parentId)!.has(id))
-        return fail('PARENT_BOUNDARY', 'Cannot cross the parent boundary.', [hid(h.id),hid(h.parentId)]);
-      direct.get(h.parentId)!.delete(id);
-    }
+    if (all.get(h.id)!.size !== h.memberNodes.length) return fail('INVALID_MEMBERSHIP', 'Duplicate member node.', [hid(h.id)]);
+    if (h.parentId != null && all.has(h.parentId) && h.memberNodes.some((id: string) => !all.get(h.parentId!)!.has(id)))
+      return fail('PARENT_BOUNDARY', 'Cannot cross the parent boundary.', [hid(h.id),hid(h.parentId)]);
   }
-  const snapshot: HierarchySnapshot = {
-    diagram: 'activity', documentKey: 'native-validation', revision: 'current', metadata: {},
-    capabilities: { create: [], reparent: false, editMembership: false, ungroup: false,
-      deleteNativeMember: false, nativeCollapse: false, nativeNavigation: false },
-    members: doc.nodes.map(n => ({ id: mid(n.id), nativeId: n.id, kind: String(n.type), metadata: n })),
-    nodes: records.map(h => ({ id: hid(h.id), nativeId: h.id, kind: 'subactivity',
-      parentId: h.parentId == null ? null : hid(h.parentId), metadata: h,
-      directMemberIds: [...direct.get(h.id)!].map(mid) })),
-  };
+  const normalized = activitySnapshot(doc, 'native-validation', 'current');
+  if (!normalized.ok) return normalized;
+  const snapshot = normalized.value;
   const result = structure.validate(snapshot, policy);
   if (!result.ok) return result;
   return createActivityRules(check).validate(doc, snapshot, snapshot);
