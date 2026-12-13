@@ -232,4 +232,27 @@ describe('Shared syntax and diagram-specific rules', () => {
       op: 'consider', filter: ['i1'], operands: [{ op: 'opt', guards: ['ready'] }],
     });
   });
+
+  it('requires parentheses before chaining a third branch after alt[g1, g2] across all dialects', () => {
+    const ungrouped = 'i1 . C alt [g1, g2] i2 . C alt i3 . C';
+    expect(parseProgram(`A = ${ungrouped}`).diagnostics[0]).toMatchObject({
+      code: 'PARSE_GUARDED_ALTERNATIVE_ARITY',
+    });
+    expect(() => parseActivity(ungrouped)).toThrow(/parentheses/);
+    expect(() => parseSequence(ungrouped)).toThrow(/parentheses/);
+
+    const grouped = '((i1 . C) alt [g1, g2] (i2 . C)) alt (i3 . C)';
+    expect(parseProgram(`A = ${grouped}`).diagnostics).toEqual([]);
+    expect(parseActivity(grouped)).toMatchObject({
+      type: 'alt',
+      guards: [],
+      branches: [{ type: 'alt', guards: ['g1', 'g2'] }, { type: 'prefix', id: 'i3' }],
+    });
+    expect(parseSequence(grouped)).toMatchObject({
+      kind: 'fragment',
+      op: 'alt',
+      guards: [],
+      operands: [{ kind: 'fragment', op: 'alt', guards: ['g1', 'g2'] }, { kind: 'sequence' }],
+    });
+  });
 });

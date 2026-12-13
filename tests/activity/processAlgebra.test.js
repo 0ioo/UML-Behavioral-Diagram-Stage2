@@ -40,4 +40,15 @@ describe('PrettyAD process algebra through the editor bridge', () => {
     expect(parse).toThrow(bridge.PrettyAD.ParseError);
     expect(parse).toThrow(expect.objectContaining({ position: 7, line: 2, column: 3 }));
   });
+
+  it('throws an explicit hint when PrettyAD syntax is called without installActivityParser', () => {
+    const original = globalThis.PrettyAD.processAlgebraSyntax;
+    delete globalThis.PrettyAD.processAlgebraSyntax;
+    try {
+      expect(() => bridge.PrettyAD.parseProcessAlgebra('i1 . C')).toThrow(/installActivityParser/);
+      expect(() => bridge.PrettyAD.tokenize('i1 . C')).toThrow(/installActivityParser/);
+    } finally {
+      globalThis.PrettyAD.processAlgebraSyntax = original;
+    }
+  });
 });

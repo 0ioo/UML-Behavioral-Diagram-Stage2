@@ -1,3 +1,10 @@
+// End-to-end browser verification for the shared process-algebra parser.
+// Prerequisite: install `playwright-core` (not listed in package.json) and a Chromium/Chrome browser
+// (override channel via O3_BROWSER_CHANNEL, default: 'chrome').
+// Usage:
+//   npm run build && node tests/browser/process-algebra.mjs
+//   node tests/browser/process-algebra.mjs --dev
+
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';

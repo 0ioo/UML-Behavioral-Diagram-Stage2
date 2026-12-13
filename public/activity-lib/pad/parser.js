@@ -19,9 +19,18 @@
     }
   }
 
+  function requireSyntax() {
+    if (!AD.processAlgebraSyntax) {
+      throw new Error(
+        'PrettyAD.processAlgebraSyntax is not installed. Call installActivityParser(globalThis) from src/activity/processAlgebra.ts before using pad/parser.js directly in Node.',
+      );
+    }
+    return AD.processAlgebraSyntax;
+  }
+
   function parseProcessAlgebra(input) {
     const source = String(input);
-    const { ast, diagnostics } = AD.processAlgebraSyntax.parse(source);
+    const { ast, diagnostics } = requireSyntax().parse(source);
     if (ast) return ast;
     const diagnostic = diagnostics[0];
     const location = diagnostic.span?.start;
@@ -29,6 +38,6 @@
   }
 
   AD.ParseError = ParseError;
-  AD.tokenize = source => AD.processAlgebraSyntax.tokenize(String(source));
+  AD.tokenize = source => requireSyntax().tokenize(String(source));
   AD.parseProcessAlgebra = parseProcessAlgebra;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

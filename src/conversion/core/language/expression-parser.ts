@@ -91,7 +91,7 @@ export abstract class ExpressionParser<Node extends { kind: string; span: Source
       if (!branch) return null;
       branches.push(branch);
       if (operator.type === T.alt && this.check(T.alt) &&
-          (this.peek(1).type === T.leftBracket || (guards && this.dialect === "program"))) {
+          (this.peek(1).type === T.leftBracket || guards)) {
         return this.report("PARSE_GUARDED_ALTERNATIVE_ARITY", "Group a guarded alternative with parentheses before adding another 'alt' branch.");
       }
     } while (this.match(operator.type));
