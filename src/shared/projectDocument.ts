@@ -1,7 +1,8 @@
 import type { DiagramWorkspaceHandle } from './diagramContract';
 
 export const PROJECT_FORMAT = 'uml-behavioral-project';
-export const PROJECT_KINDS = ['state-machine', 'sequence', 'activity', 'block-definition', 'interaction-overview'] as const;
+const OPTIONAL_KINDS = ['block-definition', 'interaction-overview', 'internal-block'] as const;
+export const PROJECT_KINDS = ['state-machine', 'sequence', 'activity', ...OPTIONAL_KINDS] as const;
 export type ProjectKind = (typeof PROJECT_KINDS)[number];
 type DiagramSnapshot = Record<string, unknown>;
 type ProjectWorkspaces = Record<ProjectKind, DiagramWorkspaceHandle>;
@@ -37,7 +38,7 @@ export function readProject(value: unknown): ProjectDocument {
     throw new Error('The project must contain State Machine, Sequence, and Activity diagrams.');
   }
   const diagrams: Partial<Record<ProjectKind, DiagramSnapshot>> = { 'state-machine': stateMachine, sequence, activity };
-  for (const kind of ['block-definition', 'interaction-overview'] as const) {
+  for (const kind of OPTIONAL_KINDS) {
     if (Object.hasOwn(value.diagrams, kind)) {
       const snapshot = value.diagrams[kind];
       if (!isRecord(snapshot)) throw new Error(`Invalid ${kind} snapshot.`);

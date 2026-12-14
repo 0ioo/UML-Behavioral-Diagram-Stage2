@@ -11,6 +11,7 @@ import { isProjectFile, isProjectKind, prepareProject, serializeProject } from '
 import { InteractionOverviewWorkspace } from './ui/InteractionOverviewWorkspace';
 import { ActivityWorkspace } from './ui/ActivityWorkspace';
 import { BlockDefinitionWorkspace } from './ui/BlockDefinitionWorkspace';
+import { InternalBlockWorkspace } from './ui/InternalBlockWorkspace';
 import { FileButton } from './ui/FileButton';
 import { SequenceWorkspace } from './ui/SequenceWorkspace';
 import { StateMachineWorkspace } from './ui/StateMachineWorkspace';
@@ -21,6 +22,7 @@ const TABS: Array<{ id: DiagramKind; label: string; subtitle: string }> = [
   { id: 'activity', label: 'Activity Diagram', subtitle: '活動圖' },
   { id: 'interaction-overview', label: 'Interaction Overview Diagram', subtitle: 'IOD' },
   { id: 'block-definition', label: 'Block Definition Diagram', subtitle: 'BDD' },
+  { id: 'internal-block', label: 'Internal Block Diagram', subtitle: 'IBD' },
 ];
 
 const KIND_LABELS: Record<DiagramKind, string> = {
@@ -29,6 +31,7 @@ const KIND_LABELS: Record<DiagramKind, string> = {
   activity: 'Activity Diagram',
   'interaction-overview': 'Interaction Overview Diagram',
   'block-definition': 'Block Definition Diagram',
+  'internal-block': 'Internal Block Diagram',
 };
 
 /** Unified Stage 2 behavioral-diagram application built on the State Machine base. */
@@ -47,7 +50,8 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
   const actRef = useRef<DiagramWorkspaceHandle>(null);
   const iodRef = useRef<DiagramWorkspaceHandle>(null);
   const bddRef = useRef<DiagramWorkspaceHandle>(null);
-  const workspaces = { 'state-machine': smRef, sequence: seqRef, activity: actRef, 'interaction-overview': iodRef, 'block-definition': bddRef };
+  const ibdRef = useRef<DiagramWorkspaceHandle>(null);
+  const workspaces = { 'state-machine': smRef, sequence: seqRef, activity: actRef, 'interaction-overview': iodRef, 'block-definition': bddRef, 'internal-block': ibdRef };
 
   useEffect(() => {
     if (!preview) return;
@@ -98,10 +102,10 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
   };
 
   const getProjectWorkspaces = () => {
-    if (!smRef.current || !seqRef.current || !actRef.current || !bddRef.current || !iodRef.current) {
+    if (!smRef.current || !seqRef.current || !actRef.current || !bddRef.current || !iodRef.current || !ibdRef.current) {
       throw new Error('One or more diagram editors are unavailable.');
     }
-    return { 'state-machine': smRef.current, sequence: seqRef.current, activity: actRef.current, 'block-definition': bddRef.current, 'interaction-overview': iodRef.current };
+    return { 'state-machine': smRef.current, sequence: seqRef.current, activity: actRef.current, 'block-definition': bddRef.current, 'interaction-overview': iodRef.current, 'internal-block': ibdRef.current };
   };
 
   const handleSaveProject = () => {
@@ -144,7 +148,7 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
       }
       const kind = detectDiagramKind(parsed);
       if (!kind) {
-        showNotice(`無法自動辨識「${file.name}」所屬圖表類型（State Machine / Sequence / Activity / BDD / IOD）。`, true);
+        showNotice(`無法自動辨識「${file.name}」所屬圖表類型（State Machine / Sequence / Activity / BDD / IOD / IBD）。`, true);
         return;
       }
 
@@ -231,7 +235,7 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
           <FileButton
             label="Open File (Smart)"
             className="btn-smart-open"
-            title="Open a project or import State Machine / Sequence / Activity / BDD / IOD JSON."
+            title="Open a project or import State Machine / Sequence / Activity / BDD / IOD / IBD JSON."
             onFile={handleSmartOpen}
           />
         </div>
@@ -276,6 +280,9 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
       <div className="workspace-slot" hidden={activeTab !== 'interaction-overview'}><InteractionOverviewWorkspace ref={iodRef} isActive={activeTab === 'interaction-overview'} /></div>
       <div className="workspace-slot" hidden={activeTab !== 'block-definition'}>
         <BlockDefinitionWorkspace ref={bddRef} isActive={activeTab === 'block-definition'} />
+      </div>
+      <div className="workspace-slot" hidden={activeTab !== 'internal-block'}>
+        <InternalBlockWorkspace ref={ibdRef} isActive={activeTab === 'internal-block'} />
       </div>
     </div>
   );
