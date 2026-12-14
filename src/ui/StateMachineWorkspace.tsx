@@ -1,3 +1,4 @@
+import { useTransitionLabels } from './useTransitionLabels';
 /** The whole state machine editor, adapted for the Stage 2 unified shell. */
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { backend } from '../editor/backend';
@@ -42,7 +43,28 @@ import { StateMachineFileDialog } from './StateMachineFileDialog';
 import { StateMachineOutputDialog } from './StateMachineOutputDialog';
 import { StateMachineRegionMenu } from './StateMachineRegionMenu';
 import { Toolbar } from './Toolbar';
-import { useTransitionLabels } from './useTransitionLabels';
+import { BehaviorContextMenu } from './BehaviorContextMenu';
+import { renameInteraction } from '../editor/behaviorMenuModel';
+import { ReferenceRegistry, type ProcessDefinition } from '../references/referenceRegistry';
+import { openReferenceWindow, loadReferenceWindow, isReferenceWindow } from '../editor/referenceWindow';
+import { sequenceReferenceGraph } from '../editor/sequenceReferenceGraph';
+
+function prepareReferences(doc: StateMachineDocument): StateMachineDocument {
+  const metadata = doc.metadata ?? {};
+  const modelId = typeof metadata.modelId === 'string' && metadata.modelId.trim()
+    ? metadata.modelId : crypto.randomUUID();
+  const registry = new ReferenceRegistry(modelId);
+  if (Array.isArray(metadata.referenceDefinitions)) {
+    for (const entry of metadata.referenceDefinitions) {
+      if (!entry || typeof entry.name !== 'string' || typeof entry.processAlgebra !== 'string') continue;
+      if (!registry.list().some(item => item.name === entry.name.trim())) {
+        registry.create(entry.name, entry.processAlgebra);
+      }
+    }
+  }
+  return { ...doc, metadata: { ...metadata, modelId, referenceDefinitions: registry.list() } };
+}
+
 
 const membershipSessions = createMembershipSessionApi(hierarchyModel, regionValidation);
 const eligibilityLabels: Record<StateEligibility, string> = {
@@ -114,6 +136,11 @@ export const StateMachineWorkspace = forwardRef<StateMachineWorkspaceHandle, Sta
     const currentDirty = useRef(dirty);
     useLayoutEffect(() => { currentDirty.current = dirty; }, [dirty]);
 
+    const [referenceName, setReferenceName] = useState('');
+    const [referenceExpression, setReferenceExpression] = useState('');
+    const [referenceOpen, setReferenceOpen] = useState(false);
+    const [referenceDefinitions, setReferenceDefinitions] = useState<ProcessDefinition[]>([]);
+
     const notify = useCallback((text: string) => setStatus({ text, isError: false }), []);
     const downloadDocument = (candidate: StateMachineDocument, name = docName) => {
       const safeName = sanitizeDiagramName(name);
@@ -135,6 +162,7 @@ export const StateMachineWorkspace = forwardRef<StateMachineWorkspaceHandle, Sta
     const labels = useTransitionLabels({ doc, setDoc, editor, notify, isModifying });
     const lastMetrics = useRef<LayoutMetrics | null>(null);
     const didInit = useRef(false);
+    const fitPendingRef = useRef(false);
 
     const metrics = useMemo(() => {
       if (!doc) {
@@ -168,7 +196,10 @@ export const StateMachineWorkspace = forwardRef<StateMachineWorkspaceHandle, Sta
       setComparison(opened.comparison);
       modification.clear();
       editor.reset();
-      requestAnimationFrame(() => editor.fitToView(opened.doc, nextView));
+      fitPendingRef.current = true;
+      requestAnimationFrame(() => {
+        if (editor.fitToView(opened.doc, nextView)) fitPendingRef.current = false;
+      });
       notify(opened.notice ?? message);
     }, [editor, modification, notify]);
 
@@ -178,10 +209,12 @@ export const StateMachineWorkspace = forwardRef<StateMachineWorkspaceHandle, Sta
           const opened = produce();
           const name = sanitizeDiagramName(nextName);
           confirmReplacement(() => {
+            const nextDoc = prepareReferences(opened.doc);
+            setReferenceDefinitions(new ReferenceRegistry(String(nextDoc.metadata?.modelId)).list());
             setDocName(name);
-            const nextView = smdViewAdapter.read(opened.doc);
-            setSaved(isClean ? { doc: opened.doc, name, expansion: nextView.expansion } : null);
-            showOpened(opened, `${action}完成。`, nextView);
+            const nextView = smdViewAdapter.read(nextDoc);
+            setSaved(isClean ? { doc: nextDoc, name, expansion: nextView.expansion } : null);
+            showOpened({ ...opened, doc: nextDoc }, `${action}完成。`, nextView);
             afterOpen?.();
           });
         } catch (error) {
@@ -226,8 +259,12 @@ export const StateMachineWorkspace = forwardRef<StateMachineWorkspaceHandle, Sta
     useEffect(() => {
       if (didInit.current) return;
       didInit.current = true;
-      loadPreset(DEFAULT_PRESET_INDEX);
-    }, [loadPreset]);
+      if (isReferenceWindow()) {
+        const text = loadReferenceWindow();
+        if (text) open('載入參照視窗', () => openSavedDocument(text), 'reference');
+        else fail('載入參照視窗', new Error('Reference data not found.'));
+      } else loadPreset(DEFAULT_PRESET_INDEX);
+    }, [loadPreset, open, fail]);
 
     const newDocument = () => {
       startOpenRequest();
@@ -242,6 +279,8 @@ export const StateMachineWorkspace = forwardRef<StateMachineWorkspaceHandle, Sta
       confirmReplacement(() => {
         setDoc(null);
         setDocName('');
+        setReferenceDefinitions([]);
+        setReferenceOpen(false);
         setSaved(null);
         setComparison(null);
         modification.clear();
@@ -254,8 +293,11 @@ export const StateMachineWorkspace = forwardRef<StateMachineWorkspaceHandle, Sta
     useEffect(() => {
       if (isActive && doc) {
         const raf = requestAnimationFrame(() => {
-          if (editor.viewport.scale === 1 && editor.viewport.x === 0 && editor.viewport.y === 0) {
-            editor.fitToView(doc);
+          if (
+            fitPendingRef.current ||
+            (editor.viewport.scale === 1 && editor.viewport.x === 0 && editor.viewport.y === 0)
+          ) {
+            if (editor.fitToView(doc)) fitPendingRef.current = false;
           }
         });
         return () => cancelAnimationFrame(raf);
@@ -267,6 +309,73 @@ export const StateMachineWorkspace = forwardRef<StateMachineWorkspaceHandle, Sta
       () => ({
         getVisibleHierarchy: () => editor.visibleHierarchy,
         reconcileHierarchyView: editor.reconcileHierarchyView,
+        markProjectSaved() {
+          setSaved(doc ? { doc, name: docName, expansion: view.expansion } : null);
+        },
+        exportProjectSnapshot() {
+          if (isModifying) throw new Error('Accept or reject the current State Machine hierarchy edit before saving.');
+          if (!doc) return { closed: true };
+          const modelId = doc.metadata?.modelId;
+          let exportedDefinitions = referenceDefinitions.length
+            ? referenceDefinitions
+            : (doc.metadata?.referenceDefinitions ?? []);
+          if (typeof modelId === 'string' && modelId.trim()) {
+            try {
+              exportedDefinitions = new ReferenceRegistry(modelId).list();
+            } catch {
+              // Keep in-memory definitions when localStorage is unavailable.
+            }
+          }
+          return JSON.parse(backend.exportDocument({
+            ...smdViewAdapter.apply(doc, view),
+            meta: { ...doc.meta, name: docName },
+            metadata: { ...doc.metadata, referenceDefinitions: exportedDefinitions },
+          }));
+        },
+        prepareProjectSnapshot(snapshot) {
+          if (isModifying) throw new Error('Accept or reject the current State Machine hierarchy edit before opening a project.');
+          if (snapshot.closed === true && Object.keys(snapshot).length === 1) {
+            return () => {
+              startOpenRequest();
+              setSavedModalOpen(false);
+              setFileDialog(null);
+              setReferenceDefinitions([]);
+              setReferenceOpen(false);
+              setDocName('');
+              setSaved(null);
+              replaceDoc(null);
+              setView({ currentId: null, selectedId: null, expansion: {} });
+              setComparison(null);
+              modification.clear();
+              editor.reset();
+              notify('No State Machine document in this project.');
+            };
+          }
+          if (snapshot.format !== 'state-machine-diagram' || snapshot.version !== 2) {
+            throw new Error('Invalid State Machine layout snapshot.');
+          }
+          const opened = openSavedDocument(JSON.stringify(snapshot));
+          const metadata = opened.doc.metadata;
+          const modelId = metadata?.modelId;
+          if (typeof modelId !== 'string' || !modelId.trim()) throw new Error('Missing State Machine model ID.');
+          const validatedDefinitions = ReferenceRegistry.validateDefinitions(
+            metadata?.referenceDefinitions === undefined ? [] : metadata.referenceDefinitions,
+          );
+          const name = opened.doc.meta?.name || 'state-machine';
+          return () => {
+            const nextDefinitions = new ReferenceRegistry(modelId).replaceAll(validatedDefinitions);
+            const nextDoc = { ...opened.doc, metadata: { ...metadata, referenceDefinitions: nextDefinitions } };
+            const nextView = smdViewAdapter.read(nextDoc);
+            startOpenRequest();
+            setSavedModalOpen(false);
+            setFileDialog(null);
+            setReferenceOpen(false);
+            setReferenceDefinitions(nextDefinitions);
+            setDocName(name);
+            setSaved({ doc: nextDoc, name, expansion: nextView.expansion });
+            showOpened({ ...opened, doc: nextDoc }, 'State Machine diagram restored from project.', nextView);
+          };
+        },
         getProcessAlgebra() {
           return readProcessAlgebra(docName, doc?.meta);
         },
@@ -283,7 +392,7 @@ export const StateMachineWorkspace = forwardRef<StateMachineWorkspaceHandle, Sta
           if (doc) editor.fitToView(doc);
         },
       }),
-      [direction, doc, docName, editor, open, startOpenRequest],
+      [direction, doc, docName, editor, isModifying, modification, notify, open, referenceDefinitions, showOpened, startOpenRequest, view],
     );
 
     const handleSaveBrowser = () => {
@@ -380,6 +489,42 @@ export const StateMachineWorkspace = forwardRef<StateMachineWorkspaceHandle, Sta
       }
     };
 
+    const getRegistry = () => {
+      const modelId = doc?.metadata?.modelId;
+      if (typeof modelId !== 'string') throw new Error('No active model.');
+      return new ReferenceRegistry(modelId);
+    };
+    const saveReference = () => {
+      try {
+        const registry = getRegistry();
+        if (registry.list().some(item => item.name === referenceName.trim()))
+          registry.update(referenceName, referenceExpression);
+        else registry.create(referenceName, referenceExpression);
+        const definitions = registry.list();
+        setReferenceDefinitions(definitions);
+        setDoc(current => current ? { ...current, metadata: { ...current.metadata, referenceDefinitions: definitions } } : current);
+        notify('Reference saved.');
+      } catch (error) { fail('儲存參照', error); }
+    };
+    const openNamedReference = (name: string) => {
+      try {
+        const registry = getRegistry();
+        const definition = registry.resolve(name);
+        const opened = openExternalGraph(sequenceReferenceGraph(definition, String(doc?.metadata?.modelId)), { direction });
+        const nextDoc = { ...opened.doc, metadata: { ...opened.doc.metadata, modelId: doc?.metadata?.modelId, referenceDefinitions: registry.list() } };
+        if (!openReferenceWindow(nextDoc)) throw new Error('Allow browser popups.');
+        editor.dismissMenu();
+      } catch (error) { fail('開啟參照', error); }
+    };
+    const openCurrentReference = () => {
+      if (!doc) return;
+      try {
+        if (!openReferenceWindow(doc)) throw new Error('Allow browser popups.');
+      } catch (error) { fail('開啟參照視窗', error); }
+    };
+
+    const behaviorEdgeId = editor.menu?.target === 'edge' ? editor.menu.edgeId : null;
+    const behaviorEdge = doc?.edges.find((edge) => edge.id === behaviorEdgeId);
     const runOutput = async (action: OutputAction, request: () => OutputRequest) => {
       if (outputBusy) return;
       setOutputBusy(true);
@@ -485,8 +630,8 @@ export const StateMachineWorkspace = forwardRef<StateMachineWorkspaceHandle, Sta
               activeRegionId={modification.activeRegionId}
               eligibility={modification.eligibility}
             />
-            {!doc && <p className="canvas-hint">建立新圖、開啟 JSON 或載入範例</p>}
             {labels.canvasOverlay}
+            {!doc && <p className="canvas-hint">建立新圖、開啟 JSON 或載入範例</p>}
             {isModifying && (
               <ul className="modification-legend" aria-label="Modification Mode">
                 {Object.entries(eligibilityLabels).map(([state, label]) => (
@@ -494,7 +639,7 @@ export const StateMachineWorkspace = forwardRef<StateMachineWorkspaceHandle, Sta
                 ))}
               </ul>
             )}
-            {editor.menu && (
+            {editor.menu && editor.menu.target !== 'edge' && (
               <StateMachineRegionMenu
                 menu={editor.menu}
                 isModifying={isModifying}
@@ -502,6 +647,20 @@ export const StateMachineWorkspace = forwardRef<StateMachineWorkspaceHandle, Sta
                 onOutput={(action) => void outputSubmachine(action)}
                 onDismiss={editor.dismissMenu}
                 outputBusy={outputBusy}
+              />
+            )}
+            {editor.menu && behaviorEdge && (
+              <BehaviorContextMenu
+                key={behaviorEdge.id}
+                edge={behaviorEdge}
+                position={{ x: editor.menu.x, y: editor.menu.y }}
+                onRename={(edgeId, name) => {
+                  if (!doc) return;
+                  applyEditorDocument(renameInteraction(doc, edgeId, name));
+                  notify('Interaction name updated.');
+                }}
+                onClose={editor.dismissMenu}
+                onOpenReference={openNamedReference}
               />
             )}
           </section>
@@ -518,6 +677,26 @@ export const StateMachineWorkspace = forwardRef<StateMachineWorkspaceHandle, Sta
                   disabled={!doc}
                 />
               </label>
+            </section>
+            <section className="panel-card">
+              <h2>Reference Registry</h2>
+              <button type="button" disabled={!doc} onClick={openCurrentReference}>Open Reference Window</button>
+              <button type="button" disabled={!doc} onClick={() => {
+                try { setReferenceDefinitions(getRegistry().list()); setReferenceOpen(!referenceOpen); }
+                catch (error) { fail('參照管理', error); }
+              }}>Manage References</button>
+              {referenceOpen && <div className="behavior-edit-form">
+                <label>Reference name</label>
+                <input value={referenceName} onChange={e => setReferenceName(e.target.value)} />
+                <label>Process algebra</label>
+                <textarea value={referenceExpression} onChange={e => setReferenceExpression(e.target.value)} placeholder="Start >> ref ValidateOrder >> C" />
+                <button type="button" onClick={saveReference}>Save Reference</button>
+                {referenceDefinitions.map(item => <div key={item.name}>
+                  <strong>{item.name}</strong>{' '}
+                  <button type="button" onClick={() => { setReferenceName(item.name); setReferenceExpression(item.processAlgebra); }}>Edit</button>{' '}
+                  <button type="button" onClick={() => openNamedReference(item.name)}>Open</button>
+                </div>)}
+              </div>}
             </section>
             <Inspector
               doc={editor.viewDocument}

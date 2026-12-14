@@ -66,6 +66,9 @@ try {
 
   await load(Buffer.from(JSON.stringify(demo)));
   await region('inner').waitFor();
+  const saveJson = () => save(() => page.getByRole('button', { name: 'Save JSON', exact: true }).click());
+  const initialLayout = JSON.parse(await saveJson());
+  assert.deepEqual(initialLayout.metadata.task2Hierarchy, demo.metadata.task2Hierarchy);
   const original = await box('linear');
   const leaf = await node('S5').locator('rect.surface').getAttribute('x');
   await collapse('inner');
@@ -86,13 +89,13 @@ try {
   await page.getByRole('button', { name: '收合', exact: true }).click();
   await node('inner').waitFor();
 
-  const saved = await save(() => page.getByRole('button', { name: 'Save JSON', exact: true }).click());
+  const saved = await saveJson();
   const layout = JSON.parse(saved);
   assert.equal(layout.regions.find(({ id }) => id === 'inner').collapsed, true);
   assert.deepEqual(layout.meta.source, demo.meta.source);
   assert.deepEqual(layout.meta.context, demo.meta.context);
   assert.equal(layout.meta.sourceStale, false);
-  assert.deepEqual(layout.metadata, demo.metadata);
+  assert.deepEqual(layout.metadata, initialLayout.metadata);
   assert.deepEqual(layout.nodes, demo.nodes);
   assert.deepEqual(layout.edges, demo.edges);
   await load(saved);
