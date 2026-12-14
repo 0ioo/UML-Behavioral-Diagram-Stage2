@@ -299,4 +299,16 @@ describe('Shared syntax and diagram-specific rules', () => {
       code: 'LEX_UNTERMINATED_STRING',
     });
   });
+
+  it('does not let two apostrophes in Activity conditions pair up across the expression', () => {
+    expect(parseActivity("join[rock 'n roll] >> join[pop 'n rock]")).toMatchObject({
+      type: 'sequence',
+      branches: [
+        { type: 'join', cond: "rock 'n roll" },
+        { type: 'join', cond: "pop 'n rock" },
+      ],
+    });
+    expect(parseActivity("i1 . C alt [the '90s, the '00s] i2 . C").guards).toEqual(["the '90s", "the '00s"]);
+    expect(parseActivity("join['a, b]']")).toEqual({ type: 'join', cond: "'a, b]'" });
+  });
 });

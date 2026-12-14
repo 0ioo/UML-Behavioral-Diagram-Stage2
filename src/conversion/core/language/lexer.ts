@@ -145,7 +145,9 @@ export function lex(source: string, dialect: ParserDialect = "program"): LexResu
         offset += 1;
         column += 1;
         if (current === character && !escaped) {
-          closed = true;
+          // In Activity conditions an apostrophe followed by a letter or digit closes nothing,
+          // so the two in "rock 'n roll ... pop 'n rock" do not pair up.
+          closed = !(dialect === "activity" && character === "'" && /[\p{L}\p{N}_]/u.test(source[offset] ?? ""));
           break;
         }
         escaped = current === "\\" && !escaped;
