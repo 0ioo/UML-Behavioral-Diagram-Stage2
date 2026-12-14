@@ -1,8 +1,9 @@
 /* Group I&P subactivity hierarchies: pure analysis, independent of SVG/layout.
  * Ported from julie0128ni/activity_diagram_IP (16ab261); node kinds extended for the
  * Q&T engine (call/accept/acceptTime/send/raise are actions with implicit joins). */
-(function(root,factory){if(typeof module==='object'&&module.exports)module.exports=factory();else root.ActivityHierarchy=factory();})(typeof self!=='undefined'?self:this,function(){
+(function(root,factory){if(typeof module==='object'&&module.exports)module.exports=factory(module.activityHierarchyBridge);else root.ActivityHierarchy=factory(root.AFIActivityHierarchy);})(typeof self!=='undefined'?self:this,function(bridge){
 'use strict';
+const services=bridge?.protocolVersion===1&&bridge.status==='ready'?bridge:null;
 const list=d=>d.hierarchies||[];
 const get=(d,id)=>list(d).find(h=>h.id===id);
 const subset=(a,b)=>[...a].every(x=>b.has(x));
@@ -81,9 +82,8 @@ function validate(d,ids,root,parentId=null,editingId=null,childIds=[],groups=par
 }
 function validateDocument(d){
  const groups=parallelGroups(d);
- const validateNative=typeof module==='object'?module.validateNative:window.AFIValidateActivity;
- if(typeof validateNative!=='function')return {ok:false,message:'Activity hierarchy validation is unavailable.'};
- const checked=validateNative(d,(doc,ids,root)=>validateSemantics(doc,ids,root,groups));
+ if(!services)return {ok:false,message:'Activity hierarchy validation is unavailable.'};
+ const checked=services.validate(d,(doc,ids,root)=>validateSemantics(doc,ids,root,groups));
  if(checked.ok)return {ok:true};
  const error=checked.error;
  const message=error.code==='UNKNOWN_MEMBER'?'A region must contain a valid entry and known members.':error.message;
@@ -132,7 +132,8 @@ function create(d,root,mode='root',targetId=null){const target=get(d,targetId);l
  const v=validate(d,ids,root,parentId,null,children);if(!v.ok)throw Error(v.message);
  const id='H-'+(typeof crypto!=='undefined'&&crypto.randomUUID?crypto.randomUUID():Date.now()+'-'+Math.random().toString(36).slice(2));const h={id,name:'Subactivity',entryNode:root,memberNodes:ids,parentId,childIds:children};return install(d,{kind:'create',record:h});}
 function install(d,edit){
- const result=AFIStageActivityEdit(d,edit);
+ if(!services)throw Error('Activity hierarchy editing is unavailable.');
+ const result=services.stageEdit(d,edit);
  if(!result.ok)throw Error(result.error.message);
  const draft={...d,hierarchies:result.value};
  refresh(draft,true);

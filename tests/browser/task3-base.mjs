@@ -40,10 +40,12 @@ async function checkWorkspace(server) {
     const canvas = workspace.getByLabel('Activity diagram canvas');
     await canvas.locator('.hits').waitFor({ state: 'attached' });
     assert.deepEqual(await page.evaluate(() => ({
-      ...window.task3ClassicProbe,
+      protocolVersion: window.task3ClassicProbe.protocolVersion,
+      status: window.task3ClassicProbe.status,
+      methods: ['stageEdit', 'validate', 'projectView'].every(name => typeof window.task3ClassicProbe[name] === 'function'),
       same: window.task3ClassicProbe === window.AFIActivityHierarchy,
       frozen: Object.isFrozen(window.task3ClassicProbe),
-    })), { protocolVersion: 1, status: 'contracts-only', same: true, frozen: true });
+    })), { protocolVersion: 1, status: 'ready', methods: true, same: true, frozen: true });
     await workspace.getByLabel('活動圖範例').selectOption('subactivity-nested');
     await canvas.locator('.hierarchy-frame').nth(2).waitFor();
     assert.equal(await canvas.locator('.hierarchy-frame').count(), 3);

@@ -1,7 +1,14 @@
-// Owner: I3. Vite publishes this handshake before the Activity classic scripts run.
+// Owner: I3. Vite publishes the services before the Activity classic scripts run.
+import { stageActivityEdit } from './model';
+import { validateNative } from './rules';
+import { projectActivityView } from './view';
+
 export interface ActivityHierarchyBridgeV1 {
   readonly protocolVersion: 1;
-  readonly status: 'contracts-only';
+  readonly status: 'ready';
+  readonly stageEdit: typeof stageActivityEdit;
+  readonly validate: typeof validateNative;
+  readonly projectView: typeof projectActivityView;
 }
 
 declare global {
@@ -10,17 +17,17 @@ declare global {
   }
 }
 
-const handshake: ActivityHierarchyBridgeV1 = Object.freeze({
+export const activityHierarchyBridge: ActivityHierarchyBridgeV1 = Object.freeze({
   protocolVersion: 1,
-  status: 'contracts-only',
+  status: 'ready',
+  stageEdit: stageActivityEdit,
+  validate: validateNative,
+  projectView: projectActivityView,
 });
 
 export function publishActivityHierarchyBridge(host: Pick<Window, 'AFIActivityHierarchy'>): void {
   // An already loaded bridge keeps its identity when an editor is reopened.
   if (host.AFIActivityHierarchy === undefined) {
-    Object.defineProperty(host, 'AFIActivityHierarchy', { value: handshake, configurable: true });
+    Object.defineProperty(host, 'AFIActivityHierarchy', { value: activityHierarchyBridge, configurable: true });
   }
 }
-
-// TODO(I3): Add a typed, versioned service interface once shared visibility is implemented.
-// Classic scripts should check version and readiness, then keep using their existing path if unavailable.

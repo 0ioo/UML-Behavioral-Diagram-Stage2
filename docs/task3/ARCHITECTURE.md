@@ -22,4 +22,4 @@ F1 已將 SMD 的成員、父子關係和 transition scope 查詢接到共用索
 
 ## Activity 載入
 
-Vite bundle 的 loader 在現有 classic scripts 隊列前 publish `window.AFIActivityHierarchy`。目前握手為 `{ protocolVersion: 1, status: 'contracts-only' }`。原引擎仍按原順序載入並掛載，dev 與 preview 都以真實 classic script 驗證握手已存在。I3 將服務從同一份 ESM 來源發布，待功能可用後讓 classic 呼叫端協商版本與 readiness，再逐步替換原生查詢與可見性路徑。
+Vite loader 在 classic scripts 載入前發布 `window.AFIActivityHierarchy`。版本 1 的 `ready` 物件提供 `stageEdit`、`validate` 和 `projectView`。瀏覽器和 Node 測試共用同一份 ESM 服務。原生引擎沿用既有掛載順序，並在存取服務前確認版本與狀態。
