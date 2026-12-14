@@ -255,4 +255,48 @@ describe('Shared syntax and diagram-specific rules', () => {
       operands: [{ kind: 'fragment', op: 'alt', guards: ['g1', 'g2'] }, { kind: 'sequence' }],
     });
   });
+
+  it('allows lone apostrophes and inch marks in Activity conditions without weakening quoted names', () => {
+    expect(parseActivity("join[rock 'n roll]")).toEqual({
+      type: 'join',
+      cond: "rock 'n roll",
+    });
+    expect(parseActivity('join[5" pipe]')).toEqual({
+      type: 'join',
+      cond: '5" pipe',
+    });
+    expect(parseActivity('join[5" pipe] >> join[3" valve]')).toMatchObject({
+      type: 'sequence',
+      branches: [
+        { type: 'join', cond: '5" pipe' },
+        { type: 'join', cond: '3" valve' },
+      ],
+    });
+    expect(parseActivity('join[5" pipe] >> raise["Done"]')).toMatchObject({
+      type: 'sequence',
+      branches: [
+        { type: 'join', cond: '5" pipe' },
+        { type: 'raise', name: 'Done' },
+      ],
+    });
+    expect(parseActivity("i1 . C alt [rock 'n roll, 5\" pipe] i2 . C").guards).toEqual([
+      "rock 'n roll",
+      '5" pipe',
+    ]);
+    expect(parseActivity('join["unclosed]')).toEqual({
+      type: 'join',
+      cond: '"unclosed',
+    });
+
+    const multilineError = () => parseActivity("join[rock 'n roll]\n>> )");
+    expect(multilineError).toThrow(globalThis.PrettyAD.ParseError);
+    expect(multilineError).toThrow(expect.objectContaining({ line: 2 }));
+
+    expect(() => parseActivity('raise["Unclosed]')).toThrow(globalThis.PrettyAD.ParseError);
+    expect(() => parseActivity('([inlane["Unclosed]]: i1 . C)')).toThrow(globalThis.PrettyAD.ParseError);
+    expect(() => parseSequence('(opt[5" pipe]: i1 . C)')).toThrow();
+    expect(parseProgram('A = (["Active]: i1)').diagnostics[0]).toMatchObject({
+      code: 'LEX_UNTERMINATED_STRING',
+    });
+  });
 });

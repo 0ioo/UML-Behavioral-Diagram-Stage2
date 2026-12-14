@@ -118,10 +118,14 @@ export function lex(source: string, dialect: ParserDialect = "program"): LexResu
       continue;
     }
 
-    // Activity labels can also contain an apostrophe as part of a word.
-    const singleQuote = character === "'" &&
-      (dialect !== "activity" || !/[\p{L}\p{N}_]/u.test(source[offset - 1] ?? ""));
-    if (character === '"' || singleQuote) {
+    // Activity conditions can contain apostrophes (don't, 'n) or inch marks (5").
+    const previousCharacter = source[offset - 1] ?? "";
+    const startsQuote =
+      (character === '"' &&
+        (dialect !== "activity" || !/[0-9]/.test(previousCharacter))) ||
+      (character === "'" &&
+        (dialect !== "activity" || !/[\p{L}\p{N}_]/u.test(previousCharacter)));
+    if (startsQuote) {
       const start = position();
       const startOffset = offset;
       offset += 1;
@@ -148,13 +152,22 @@ export function lex(source: string, dialect: ParserDialect = "program"): LexResu
       }
       const lexeme = source.slice(startOffset, offset);
       if (!closed) {
-        diagnostics.push(
-          syntaxDiagnostic(
-            "LEX_UNTERMINATED_STRING",
-            "Unterminated string literal.",
-            spanFrom(start),
-          ),
-        );
+        if (dialect === "activity") {
+          // A lone quote inside an activity condition (e.g., join[rock 'n roll] or join[5" pipe])
+          // stays a literal symbol; quoted-name positions like raise["E"] still require stringLiteral.
+          offset = startOffset + 1;
+          line = start.line;
+          column = start.column + 1;
+          pushToken(TOKEN_TYPES.conditionSymbol, character, start);
+        } else {
+          diagnostics.push(
+            syntaxDiagnostic(
+              "LEX_UNTERMINATED_STRING",
+              "Unterminated string literal.",
+              spanFrom(start),
+            ),
+          );
+        }
       } else {
         pushToken(character === '"' ? TOKEN_TYPES.stringLiteral : TOKEN_TYPES.quotedCondition, lexeme, start);
       }

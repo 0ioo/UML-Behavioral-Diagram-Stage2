@@ -51,4 +51,15 @@ describe('PrettyAD process algebra through the editor bridge', () => {
       globalThis.PrettyAD.processAlgebraSyntax = original;
     }
   });
+
+  it('preserves lone quotes inside activity conditions through structured layout', () => {
+    for (const cond of ["rock 'n roll", '5" pipe']) {
+      const input = bridge.fromProcessAlgebra(`fork(i1 . C, i2 . C) >> join[${cond}] >> i3 . C`, {}, 'structured');
+      expect(input.nodes.length).toBeGreaterThan(2);
+      expect(input.nodes).toContainEqual(expect.objectContaining({
+        type: 'join',
+        joinSpec: cond,
+      }));
+    }
+  });
 });
