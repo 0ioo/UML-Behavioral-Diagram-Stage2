@@ -97,5 +97,12 @@ export function readInternalBlock(text: string): InternalBlockDocument {
     if (pairs.has(pair)) throw new Error('A connector already joins those endpoints.');
     pairs.add(pair);
   }
-  return { format, version: 1, blockName, parts, ports, connectors };
+  return {
+    format,
+    version: 1,
+    blockName,
+    parts: parts.map(({ id, name, type, x, y }) => ({ id, name, type, x, y })),
+    ports: ports.map(({ id, name, type, partId, side }) => ({ id, name, type, partId, side })),
+    connectors: connectors.map(({ id, name, source, target }) => ({ id, name, source, target })),
+  };
 }

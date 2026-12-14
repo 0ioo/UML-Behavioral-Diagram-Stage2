@@ -38,4 +38,15 @@ describe('Internal Block Diagram', () => {
     expect(ports.find(({ port }) => port.id === 'input')?.point.x).toBe(frame.x);
     expect(ports.find(({ port }) => port.id === 'receive')?.point.x).toBe(parts[0].box.x);
   });
+
+  it('strips unknown extra properties when reading an IBD document', () => {
+    const raw = {
+      ...diagram,
+      extraDocProp: true,
+      parts: [{ ...diagram.parts[0], extraPartProp: 'drop' }],
+      ports: diagram.ports.map((port, idx) => (idx === 0 ? { ...port, extraPortProp: 123 } : port)),
+      connectors: [{ ...diagram.connectors[0], extraConnectorProp: ['drop'] }],
+    };
+    expect(readInternalBlock(JSON.stringify(raw))).toEqual(diagram);
+  });
 });
