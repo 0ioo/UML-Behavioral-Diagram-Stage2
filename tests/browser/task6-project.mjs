@@ -69,7 +69,38 @@ try {
   await page.mouse.down();
   await page.mouse.move(x + width / 2 + 40, y + height / 2, { steps: 5 });
   await page.mouse.up();
+  await tab('Internal Block Diagram').click();
+  const ibdButton = (name) => workspace.getByRole('button', { name, exact: true });
+  await workspace.getByLabel('Block name').fill('Controller');
+  await ibdButton('Add Part').click();
+  await workspace.getByLabel('Internal Block Diagram canvas').click({ position: { x: 350, y: 220 } });
+  await workspace.getByLabel('Part name').fill('device');
+  await workspace.getByLabel('Part type').fill('Device');
+  await ibdButton('Add Part Port').click();
+  await workspace.getByLabel('Port name').fill('receive');
+  await workspace.getByLabel('Port side').selectOption('left');
+  await ibdButton('Add Boundary Port').click();
+  await workspace.getByLabel('Port name').fill('input');
+  await ibdButton('Add Connector').click();
+  await ibdButton('Boundary port input').locator('.ibd-port-box').click();
+  await ibdButton('Port receive').locator('.ibd-port-box').click();
+  await workspace.getByLabel('Connector name').fill('data');
+  const beforeIbdDrag = await saveDiagram();
+  const device = await ibdButton('Part device : Device').locator('rect').boundingBox();
+  await page.mouse.move(device.x + device.width / 2, device.y + device.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(device.x + device.width / 2 + 65, device.y + device.height / 2, { steps: 5 });
+  await page.mouse.up();
+  const ibd = await saveDiagram();
+  assert.equal(ibd.blockName, 'Controller');
+  assert.ok(ibd.parts[0].x > beforeIbdDrag.parts[0].x);
+  assert.deepEqual(ibd.connectors, [{ id: 'connector-1', name: 'data', source: 'port-2', target: 'port-1' }]);
+  await ibdButton('Delete Selected').click();
+  assert.equal((await saveDiagram()).connectors.length, 0);
   await tab('Activity Diagram').click();
+  await open('internal-block.json', ibd);
+  await notice('internal-block.json');
+  assert.deepEqual(await saveDiagram(), ibd);
   const project = await saveProject();
   const dragged = (diagram) => diagram.nodes.find((node) => node.id === id);
   assert.notDeepEqual(dragged(project.diagrams['state-machine']), dragged(beforeDrag));
@@ -78,9 +109,10 @@ try {
   assert.ok(project.diagrams['state-machine'].meta.source);
   assert.deepEqual(project.diagrams['state-machine'].metadata.referenceDefinitions, definitions);
   assert.notEqual(project.diagrams.sequence.diagramId, initial.diagrams.sequence.diagramId);
-  assert.equal(project.activeDiagram, 'activity');
+  assert.equal(project.activeDiagram, 'internal-block');
   assert.deepEqual(project.diagrams['block-definition'], bdd);
   assert.deepEqual(project.diagrams['interaction-overview'], iod);
+  assert.deepEqual(project.diagrams['internal-block'], ibd);
 
   // Clearing browser storage verifies that reference definitions travel with the project file.
   await page.evaluate(() => localStorage.clear());
@@ -108,7 +140,7 @@ try {
   await open('cancelled.project.json', initial);
   assert.deepEqual(withoutTimestamp(await saveProject()), withoutTimestamp(project));
   assert.deepEqual(errors, []);
-  console.log('PASS Task 6: five diagram formats, dragged layout, project round trip, reference registry, and malformed/cancelled opening.');
+  console.log('PASS project round trip, six diagram formats, IBD editing, dragged layout, reference registry, and malformed/cancelled opening.');
 } finally {
   try {
     await browser?.close();

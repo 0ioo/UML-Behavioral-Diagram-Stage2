@@ -36,6 +36,14 @@
 
 ---
 
+## Internal Block Diagram（IBD）
+
+在 **Internal Block Diagram** 頁籤中，先設定 **Block name**。選擇 **Add Part** 並點擊畫布放置部件，接著在屬性面板編輯名稱及型別。
+
+- 選取部件後按 **Add Part Port**，或按 **Add Boundary Port** 在外框上新增埠。可在屬性面板調整埠的位置、名稱及型別。
+- 選擇 **Add Connector**，再點擊兩個部件或埠建立連接。使用 **Fit to View** 查看完整圖面。
+- 使用 **Save JSON** 匯出 `internal-block-diagram` v1。可透過 **Open IBD JSON** 或 **Open File (Smart)** 開啟，也可以使用 **Save Project** 和其他圖表一起儲存。
+
 ## 快速開始（本機啟動）
 
 ### 環境需求
@@ -86,6 +94,7 @@ py scripts/run_checks.py
 | **Sequence** | 本系統匯出 JSON（`format: "sequence-diagram"`）、J&K `LayoutModel` / `RawDiagram` JSON、Pretty Sequence（`algebra` + `model.participants`）JSON |
 | **Activity** | Q&T 存檔 JSON（`format: "activity-diagram-layout"` v1 / v2，可含 Group I&P `hierarchies`）、一般泳道活動圖 JSON（連線 `kind` 或 `type: "objectFlow"`）、PrettyAD Diagram Model JSON |
 | **Block Definition（BDD）** | BDD 工作區匯出的 JSON（`format: "block-definition-diagram"` v1） |
+| **Internal Block（IBD）** | IBD 工作區匯出的 JSON（`format: "internal-block-diagram"` v1） |
 
 ## 跨圖轉換（Groups R&S）
 

@@ -11,23 +11,31 @@ function setup() {
     exportProjectSnapshot: () => ({ kind }),
     prepareProjectSnapshot: vi.fn(() => restore),
   }])) as unknown as Record<ProjectKind, DiagramWorkspaceHandle>;
-  const project = JSON.parse(serializeProject(workspaces, 'interaction-overview'));
+  const project = JSON.parse(serializeProject(workspaces, 'internal-block'));
   return { restore, workspaces, project };
 }
 describe('project documents', () => {
-  it('saves and restores all five diagrams and the active tab', () => {
+  it('saves and restores all six diagrams and the active tab', () => {
     const { restore, workspaces, project } = setup();
     expect(Object.keys(project.diagrams)).toEqual([...PROJECT_KINDS]);
     const prepared = prepareProject(project, workspaces);
-    expect(prepared.activeDiagram).toBe('interaction-overview');
+    expect(prepared.activeDiagram).toBe('internal-block');
     expect(restore).not.toHaveBeenCalled();
     prepared.restore();
-    expect(restore).toHaveBeenCalledTimes(5);
+    expect(restore).toHaveBeenCalledTimes(6);
+  });
+  it('opens a five-diagram project without replacing the IBD', () => {
+    const { workspaces, project } = setup();
+    delete project.diagrams['internal-block'];
+    project.activeDiagram = 'interaction-overview';
+    prepareProject(project, workspaces).restore();
+    expect(workspaces['internal-block'].prepareProjectSnapshot).not.toHaveBeenCalled();
   });
   it('opens old three-diagram projects without replacing absent diagrams', () => {
     const { restore, workspaces, project } = setup();
     delete project.diagrams['block-definition'];
     delete project.diagrams['interaction-overview'];
+    delete project.diagrams['internal-block'];
     project.activeDiagram = 'activity';
     prepareProject(project, workspaces).restore();
     expect(restore).toHaveBeenCalledTimes(3);
