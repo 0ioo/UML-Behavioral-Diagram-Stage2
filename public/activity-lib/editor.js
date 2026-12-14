@@ -426,6 +426,8 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
   function addNodeAt(p) {
     const lane = M.laneAtX(state.doc, p.x);
     if (!lane) return;
+    const view = HU.project(state.doc);
+    if (view && view.currentId !== null) HU.resetView();
     const node = mutate(() => M.addNode(state.doc, { label: '新活動', type: 'action', lane: lane.id, cx: p.x, cy: Math.max(HEADER + 40, p.y) }));
     select('node', node.id);
     render();

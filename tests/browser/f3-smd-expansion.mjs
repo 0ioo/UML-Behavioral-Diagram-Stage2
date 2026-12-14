@@ -9,7 +9,7 @@ let browser;
 try {
   browser = await chromium.launch({
     ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH }
-      : { channel: process.env.O3_BROWSER_CHANNEL || 'msedge' }),
+      : { channel: process.env.BROWSER_CHANNEL || process.env.O3_BROWSER_CHANNEL || 'msedge' }),
   });
   const page = await browser.newPage({ viewport: { width: 1440, height: 950 } });
   const errors = [];

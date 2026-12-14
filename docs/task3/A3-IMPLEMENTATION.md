@@ -12,4 +12,4 @@
 
 `layout/nesting.js` and `layout/layoutEngine.js` use the shared normalized index for enclosure and geometry parent input; existing top clearance, spacing, lifeline ordering and operand divider geometry remain in J&K. Renderer `fragmentHierarchy` delegates ancestry, membership and reference containment to F1. Invalid legacy containment produces flat fallback and a diagnostic; it is not silently rewritten. All seven original preset geometries were compared against the baseline. `tests/shared/hierarchy/a3.navigation.test.ts` tests shared focus for all three kinds and the actual SD view adapter. Browser script tests selection, focus recovery, display modes and viewport behavior.
 
-I3's shared visibility service and typed Activity bridge remain TODO on this AFI main snapshot. They are not owned by A3 and were not represented as completed. Coordinate with I3 before integrating and rerun common view tests when that branch lands.
+I3's shared visibility service and typed Activity bridge have been integrated into this branch (see `I3-IMPLEMENTATION.md`).

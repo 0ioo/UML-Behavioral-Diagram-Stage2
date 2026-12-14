@@ -44,8 +44,8 @@ export function validateSequenceDocument(doc: Readonly<SequenceLayoutModel>): Re
     if (operands.length === 1 && multi.has(frag.type)) return fail('INVALID_OPERAND', 'This operator needs multiple operands or a legacy unspecified list.', ids);
     const seen = new Set<string>();
     const scope = new Set(frag.messageIds ?? []);
-    let last = -1;
     for (const operand of operands) {
+      let last = -1;
       if (operand.guard !== undefined && typeof operand.guard !== 'string') return fail('INVALID_GUARD', 'Operand guard must be text.', ids);
       for (const msg of operand.messageIds ?? []) {
         const pos = positions.get(msg);

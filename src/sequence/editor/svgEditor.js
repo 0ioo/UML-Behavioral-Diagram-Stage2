@@ -196,7 +196,7 @@ export function mountEditor(containerEl, initialModel, options = {}) {
           commitFromDialog(updateFragment(state, frag.id, patch));
         },
         onDelete(fId) {
-          updateState(deleteUserFragment(state, fId));
+          commitFromDialog(deleteUserFragment(state, fId));
         },
       });
     }
@@ -224,7 +224,7 @@ export function mountEditor(containerEl, initialModel, options = {}) {
         commitFromDialog(updateLifeline(state, ll.id, patch));
       },
       onDelete(id) {
-        updateState(deleteLifeline(state, id));
+        commitFromDialog(deleteLifeline(state, id));
       },
     });
   }
@@ -253,7 +253,7 @@ export function mountEditor(containerEl, initialModel, options = {}) {
         commitFromDialog(updateMessage(state, msg.id, patch));
       },
       onDelete(id) {
-        updateState(deleteMessage(state, id));
+        commitFromDialog(deleteMessage(state, id));
       },
     });
   }
@@ -268,7 +268,7 @@ export function mountEditor(containerEl, initialModel, options = {}) {
         commitFromDialog(updateReference(state, ref.id, patch));
       },
       onDelete(id) {
-        updateState(deleteReference(state, id));
+        commitFromDialog(deleteReference(state, id));
       },
     });
   }
@@ -503,9 +503,11 @@ export function mountEditor(containerEl, initialModel, options = {}) {
     const target = visibleFrames.find(h => h.model === state && JSON.stringify(h.path) === JSON.stringify(occurrence));
     if (target) {
       const bounds = target.border.getBoundingClientRect(), rect = svg.getBoundingClientRect();
-      if (bounds.width && bounds.height) {
-        const center = new DOMPoint(bounds.left + bounds.width / 2, bounds.top + bounds.height / 2).matrixTransform(svg.getScreenCTM().inverse());
-        const viewportCenter = new DOMPoint(rect.left + rect.width / 2, rect.top + rect.height / 2).matrixTransform(svg.getScreenCTM().inverse());
+      const ctm = svg.getScreenCTM();
+      if (bounds.width && bounds.height && ctm) {
+        const inv = ctm.inverse();
+        const center = new DOMPoint(bounds.left + bounds.width / 2, bounds.top + bounds.height / 2).matrixTransform(inv);
+        const viewportCenter = new DOMPoint(rect.left + rect.width / 2, rect.top + rect.height / 2).matrixTransform(inv);
         const v = state.navigation.viewport;
         setViewport({ ...v, panX: v.panX + viewportCenter.x - center.x, panY: v.panY + viewportCenter.y - center.y });
       }

@@ -1,4 +1,4 @@
-﻿import { expect, test } from 'vitest';
+import { expect, test } from 'vitest';
 import { activitySnapshot, stageActivityEdit } from '../../src/shared/hierarchy/adapters/activity/model';
 import { loadActivityLib } from './loadActivityLib.js';
 

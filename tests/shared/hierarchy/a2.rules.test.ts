@@ -41,3 +41,48 @@ test('A2 shared ungroup promotes native child without deleting occurrences',()=>
   check(next.fragments.length===m.fragments.length-1);check(next.fragments[0].parentId===null);
   check(JSON.stringify(next.messages)===JSON.stringify(m.messages));check(validateSequenceEdit(m,next).ok);
 });
+
+test('A2 allows interleaved par operand messages while rejecting reversed order within one operand',()=>{
+  const doc: SequenceLayoutModel = {
+    diagramId: 'par-interleave',
+    lifelines: [{ id: 'A', x: 60 }, { id: 'B', x: 220 }],
+    messages: [
+      { id: 'm1', interaction: 'i1', sender: 'A', receiver: 'B', y: 120 },
+      { id: 'm2', interaction: 'i2', sender: 'A', receiver: 'B', y: 160 },
+      { id: 'm3', interaction: 'i3', sender: 'A', receiver: 'B', y: 200 },
+      { id: 'm4', interaction: 'i4', sender: 'A', receiver: 'B', y: 240 },
+    ],
+    fragments: [{
+      id: 'par-1', type: 'par', x: 40, y: 90, width: 200, height: 180,
+      messageIds: ['m1', 'm2', 'm3', 'm4'],
+      operands: [
+        { guard: 'branch1', messageIds: ['m1', 'm3'] },
+        { guard: 'branch2', messageIds: ['m2', 'm4'] },
+      ],
+    }],
+  };
+  const valid = validateSequenceDocument(doc);
+  check(valid.ok, valid.ok ? '' : valid.error.message);
+
+  const reversedOperand = structuredClone(doc);
+  reversedOperand.fragments[0].operands![0].messageIds = ['m3', 'm1'];
+  const invalid = validateSequenceDocument(reversedOperand);
+  check(!invalid.ok && invalid.error.code === 'sequence:MESSAGE_ORDER');
+});
+
+test('A2 preserves single-operand empty-guard membership across label updates',()=>{
+  const doc: SequenceLayoutModel = {
+    diagramId: 'opt-empty-guard',
+    lifelines: [{ id: 'A', x: 60 }, { id: 'B', x: 220 }],
+    messages: [{ id: 'm1', interaction: 'i1', sender: 'A', receiver: 'B', y: 120 }],
+    fragments: [{
+      id: 'opt-1', type: 'opt', x: 40, y: 90, width: 200, height: 80,
+      messageIds: ['m1'],
+      operands: [{ guard: '', messageIds: ['m1'] }],
+    }],
+  };
+  const next = structuredClone(doc);
+  next.fragments[0].label = 'optional step';
+  const result = validateSequenceEdit(doc, next);
+  check(result.ok, result.ok ? '' : result.error.message);
+});
