@@ -1,4 +1,4 @@
-import type { NormalizationInput } from '../../core/normalization';
+import { normalizer, type NormalizationInput } from '../../core/normalization';
 import type { Result } from '../../validation/diagnostics';
 import type { HierarchyId, MemberId, HierarchySnapshot } from '../../contracts/types';
 import { buildHierarchyQueries } from '../../core';
@@ -58,27 +58,10 @@ export const activityModelAdapter: ActivityModelAdapter = {
   },
 };
 
-// Temporary A1 seam. Native AD stores the entire subtree even for equal nested sets.
+// A1 normalization now serves native AD as well as SD. No native write-back changes.
 export function activitySnapshot(document: ActivityDocument, key: string, revision: string): Result<HierarchySnapshot> {
   const input = activityModelAdapter.read(document, key, revision);
-  if (!input.ok) return input;
-  const { source } = input.value;
-  const recursive = { ...source, nodes: source.nodes.map(({ membership, ...node }) =>
-    ({ ...node, parentId: node.parentId ?? null, directMemberIds: membership.ids })) };
-  const built = buildHierarchyQueries(recursive);
-  if (!built.ok) return built;
-  const { childrenById, nodesById } = built.value.index;
-  const nodes = [];
-  for (const node of recursive.nodes) {
-    const direct = new Set(node.directMemberIds);
-    for (const child of childrenById.get(node.id) ?? []) {
-      for (const id of nodesById.get(child)!.directMemberIds) {
-        if (!direct.delete(id)) return hierarchyFailure('INVALID_MEMBERSHIP', 'Invalid child scope.', [child, id]);
-      }
-    }
-    nodes.push({ ...node, directMemberIds: [...direct] });
-  }
-  return { ok: true, value: { ...recursive, nodes } };
+  return input.ok ? normalizer.normalize(input.value) : input;
 }
 
 type ActivityEdit =

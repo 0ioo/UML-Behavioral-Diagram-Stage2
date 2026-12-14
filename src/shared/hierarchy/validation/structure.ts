@@ -1,6 +1,6 @@
 // Owner: I2.
 import type { HierarchySnapshot } from '../contracts/types';
-import type { DiagnosticsApi, Result } from './diagnostics';
+import { diagnostics as sharedDiagnostics, type DiagnosticsApi, type Result } from './diagnostics';
 
 export interface StructurePolicy {
   readonly unrelatedMembership: 'allow' | 'forbid-partial-overlap' | 'disjoint';
@@ -17,10 +17,7 @@ export interface StructureDependencies {
 import { hierarchyQuery } from '../core';
 import type { HierarchyId, MemberId } from '../contracts/types';
 
-export const defaultDiagnostics: DiagnosticsApi = {
-  error: details => ({ ...details, severity: 'error' }),
-  warning: details => ({ ...details, severity: 'warning' }),
-};
+export const defaultDiagnostics: DiagnosticsApi = sharedDiagnostics;
 
 export function createStructure({ diagnostics }: StructureDependencies): StructureApi {
   return {

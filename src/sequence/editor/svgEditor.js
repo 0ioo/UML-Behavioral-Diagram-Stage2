@@ -1,3 +1,7 @@
+import { rootPath, framePath } from "./hierarchyState.js";
+import { validateSequenceEdit } from '../../shared/hierarchy/adapters/sequence/rules.ts';
+import { indexSequenceHierarchy, sequenceFragmentId, sequenceReferenceId } from '../../shared/hierarchy/adapters/sequence/model.ts';
+import { createSequenceViewAdapter } from '../../shared/hierarchy/adapters/sequence/view.ts';
 import {
   addFragmentInteraction,
   addLifeline,
@@ -34,6 +38,8 @@ import {
   renderSequenceModel,
 } from "../renderer/sequenceSvgRenderer.js";
 import { SVG_NS, createSvgElement } from "../renderer/umlPrimitives.js";
+import { prepareNavigation, changeMode, changeDepth, frameCommands } from './hierarchyState.js';
+import { boundaryDistance, viewportTransform, zoomAt } from './viewport.js';
 
 /**
  * Mounts the integrated interactive UML 2.5.1 Sequence Diagram editor inside `containerEl`.
@@ -50,16 +56,20 @@ import { SVG_NS, createSvgElement } from "../renderer/umlPrimitives.js";
  */
 export function mountEditor(containerEl, initialModel, options = {}) {
   const onChange = typeof options.onChange === "function" ? options.onChange : () => {};
-  const isActive = typeof options.isActive === "function" ? options.isActive : () => true;
-  const onScaleChange = typeof options.onScaleChange === "function" ? options.onScaleChange : () => {};
-  let state = cloneModel(initialModel);
+  const onViewChange = options.onViewChange || (() => onChange(cloneModel(state)));
+  const isActive = options.isActive || (() => true);
+  const onScaleChange = options.onScaleChange || (() => {});
+  const navigationOnly = () => Boolean(state.navigationContext);
+  let canvasSize = {width: 960, height: 540};
+  let state = prepareNavigation(cloneModel(initialModel));
+  let focus = { currentId: null, selectedId: null, expansion: {} };
+  const adapter = createSequenceViewAdapter(projection => { focus = projection.state; });
+  const navigation = adapter.navigation;
+  let beforeFocusViewport = null;
+  let viewportGroup;
+  let visibleFrames = [];
   let drawModeType = null; // null | UML fragment operator | "ref"
   let dragAction = null;
-  let currentScale = 1;
-  let baseWidth = 960;
-  let baseHeight = 540;
-
-  const scrollHost = containerEl.parentElement || containerEl;
 
   containerEl.classList.add("dsd-editor-root");
   containerEl.innerHTML = "";
@@ -68,11 +78,18 @@ export function mountEditor(containerEl, initialModel, options = {}) {
   banner.className = "dsd-draw-banner";
   banner.hidden = true;
   containerEl.appendChild(banner);
+  const diagnostic = document.createElement('div');
+  diagnostic.className = 'dsd-hierarchy-diagnostic';
+  diagnostic.setAttribute('role', 'alert');
+  diagnostic.hidden = true;
+  containerEl.appendChild(diagnostic);
+  function report(message) { diagnostic.textContent = message || ''; diagnostic.hidden = !message; }
 
-  const svg = createSvgElement(document, "svg", { class: "dsd-svg-canvas" });
+  const svg = createSvgElement(document, "svg", { class: "dsd-svg-canvas", tabindex: 0, "aria-label": "Sequence diagram. Wheel to zoom; drag background to pan; 1–3 to set depth." });
   containerEl.appendChild(svg);
 
   function startDrawMode(type) {
+    if (navigationOnly()) return;
     drawModeType = type;
     svg.classList.add("dsd-crosshair");
     const kindLabel = type === "ref" ? "ref (Interaction Use)" : `"${type}" combined fragment`;
@@ -95,18 +112,39 @@ export function mountEditor(containerEl, initialModel, options = {}) {
   const interactionModal = createInteractionModal(containerEl);
   const elementModal = createElementModal(containerEl);
 
-  function getSvgPoint(clientX, clientY) {
-    return new DOMPoint(clientX, clientY).matrixTransform(svg.getScreenCTM().inverse());
+  function getSvgPoint(clientX, clientY, inverse = null) {
+    return new DOMPoint(clientX, clientY).matrixTransform(inverse || viewportGroup.getScreenCTM().inverse());
+  }
+
+  function applyViewport() {
+    viewportGroup.setAttribute('transform', viewportTransform(state.navigation.viewport));
+  }
+
+  function setViewport(view) {
+    state.navigation.viewport = view;
+    applyViewport();
+    onScaleChange(view.zoom);
+    onViewChange();
+  }
+
+  function zoomAtClient(clientX, clientY, factor) {
+    const point = new DOMPoint(clientX, clientY).matrixTransform(svg.getScreenCTM().inverse());
+    setViewport(zoomAt(state.navigation.viewport, point.x, point.y, factor));
   }
 
   function updateState(nextState, emit = true) {
-    if (emit && nextState.meta?.source && !nextState.meta.sourceStale &&
-        sequenceBehavior(state) !== sequenceBehavior(nextState)) {
+    if (emit && sequenceBehavior(state) !== sequenceBehavior(nextState)) {
+      const check = validateSequenceEdit(state, nextState);
+      if (!check.ok) { report(`${check.error.code}: ${check.error.message}`); return false; }
+    }
+    report('');
+    if (emit && nextState.meta?.source && !nextState.meta.sourceStale && sequenceBehavior(state) !== sequenceBehavior(nextState)) {
       nextState = { ...nextState, meta: { ...nextState.meta, sourceStale: true } };
     }
     state = nextState;
     render();
     if (emit) onChange(cloneModel(state));
+    return true;
   }
 
   function sequenceBehavior(model) {
@@ -120,6 +158,11 @@ export function mountEditor(containerEl, initialModel, options = {}) {
     ]);
   }
 
+  function commitFromDialog(next) {
+    if (updateState(next)) return true;
+    throw new Error(diagnostic.textContent || 'Hierarchy edit rejected.'); // caught by the existing form handler
+  }
+
   function getAvailableInteractions() {
     const set = new Set();
     for (const msg of state.messages) {
@@ -129,6 +172,7 @@ export function mountEditor(containerEl, initialModel, options = {}) {
   }
 
   function openFragmentEditor(fragmentId) {
+    if (navigationOnly()) return;
     const frag = state.fragments.find((f) => f.id === fragmentId);
     if (!frag) return;
     if (frag.type === "ignore" || frag.type === "consider") {
@@ -149,7 +193,7 @@ export function mountEditor(containerEl, initialModel, options = {}) {
       elementModal.openFragmentDialog({
         fragment: frag,
         onSave(patch) {
-          updateState(updateFragment(state, frag.id, patch));
+          commitFromDialog(updateFragment(state, frag.id, patch));
         },
         onDelete(fId) {
           updateState(deleteUserFragment(state, fId));
@@ -159,23 +203,25 @@ export function mountEditor(containerEl, initialModel, options = {}) {
   }
 
   function openAddLifeline() {
+    if (navigationOnly()) return;
     cancelDrawMode();
     elementModal.openLifelineDialog({
       lifeline: null,
       onSave(spec) {
         const { model: next } = addLifeline(state, spec);
-        updateState(next);
+        commitFromDialog(next);
       },
     });
   }
 
   function openEditLifeline(lifelineId) {
+    if (navigationOnly()) return;
     const ll = state.lifelines.find((l) => l.id === lifelineId);
     if (!ll) return;
     elementModal.openLifelineDialog({
       lifeline: ll,
       onSave(patch) {
-        updateState(updateLifeline(state, ll.id, patch));
+        commitFromDialog(updateLifeline(state, ll.id, patch));
       },
       onDelete(id) {
         updateState(deleteLifeline(state, id));
@@ -184,25 +230,27 @@ export function mountEditor(containerEl, initialModel, options = {}) {
   }
 
   function openAddMessage() {
+    if (navigationOnly()) return;
     cancelDrawMode();
     elementModal.openMessageDialog({
       message: null,
       lifelines: state.lifelines,
       onSave(spec) {
         const { model: next } = addMessage(state, spec);
-        updateState(next);
+        commitFromDialog(next);
       },
     });
   }
 
   function openEditMessage(messageId) {
+    if (navigationOnly()) return;
     const msg = state.messages.find((m) => m.id === messageId);
     if (!msg) return;
     elementModal.openMessageDialog({
       message: msg,
       lifelines: state.lifelines,
       onSave(patch) {
-        updateState(updateMessage(state, msg.id, patch));
+        commitFromDialog(updateMessage(state, msg.id, patch));
       },
       onDelete(id) {
         updateState(deleteMessage(state, id));
@@ -211,12 +259,13 @@ export function mountEditor(containerEl, initialModel, options = {}) {
   }
 
   function openEditReference(refId) {
+    if (navigationOnly()) return;
     const ref = (state.references || []).find((r) => r.id === refId);
     if (!ref) return;
     elementModal.openReferenceDialog({
       reference: ref,
       onSave(patch) {
-        updateState(updateReference(state, ref.id, patch));
+        commitFromDialog(updateReference(state, ref.id, patch));
       },
       onDelete(id) {
         updateState(deleteReference(state, id));
@@ -224,33 +273,38 @@ export function mountEditor(containerEl, initialModel, options = {}) {
     });
   }
 
-  function applyScale() {
-    svg.setAttribute("width", String(Math.max(1, Math.round(baseWidth * currentScale))));
-    svg.setAttribute("height", String(Math.max(1, Math.round(baseHeight * currentScale))));
-  }
-
-  function setScale(nextScale) {
-    const clamped = Math.min(2.5, Math.max(0.25, Number(nextScale) || 1));
-    currentScale = Math.round(clamped * 100) / 100;
-    applyScale();
-    onScaleChange(currentScale);
-    return currentScale;
-  }
-
-  function fitToContainer() {
-    const host = containerEl.parentElement || containerEl;
-    const rect = host.getBoundingClientRect();
-    if (!rect || rect.width <= 40 || rect.height <= 40) return setScale(1);
-    const scaleX = (rect.width - 36) / Math.max(1, baseWidth);
-    const scaleY = (rect.height - 36) / Math.max(1, baseHeight);
-    return setScale(Math.min(1.1, Math.min(scaleX, scaleY)));
-  }
-
   function render() {
     const rendered = renderSequenceModel(svg, state, { interactive: true });
-    baseWidth = Number(svg.getAttribute("width")) || 960;
-    baseHeight = Number(svg.getAttribute("height")) || 540;
-    applyScale();
+    visibleFrames = rendered.frameHandles;
+    const indexed = indexSequenceHierarchy(state);
+    if (!indexed.ok) report(`${indexed.error.code}: ${indexed.error.message}`);
+    else {
+      adapter.apply(state, focus, indexed.value);
+      const selected = focus.selectedId;
+      for (const h of visibleFrames) if (h.model === state) {
+        const id = h.kind === 'ref' ? sequenceReferenceId(h.frame.id) : sequenceFragmentId(h.frame.id);
+        if (id === selected) h.border.setAttribute('data-hierarchy-selected', 'true');
+        h.border.addEventListener('click', e => {
+          if (drawModeType || !isActive()) return;
+          const picked = navigation.select(focus, id, indexed.value);
+          if (!picked.ok) return;
+          focus = picked.value;
+          for (const frame of visibleFrames) frame.border.removeAttribute('data-hierarchy-selected');
+          h.border.setAttribute('data-hierarchy-selected', 'true');
+          e.stopPropagation();
+        });
+      }
+    }
+    canvasSize = rendered.canvas;
+    onScaleChange(state.navigation.viewport.zoom);
+    // A single transform moves the complete drawing. The model coordinates never change.
+    viewportGroup = createSvgElement(document, 'g', { class: 'dsd-viewport' });
+    while (svg.firstChild) viewportGroup.appendChild(svg.firstChild);
+    svg.appendChild(viewportGroup);
+    svg.removeAttribute('viewBox');
+    svg.setAttribute('width', '100%');
+    svg.setAttribute('height', '100%');
+    applyViewport();
 
     // 1. Wire Lifeline interactions (horizontal drag + double-click to edit role/label)
     for (const ll of state.lifelines) {
@@ -386,8 +440,10 @@ export function mountEditor(containerEl, initialModel, options = {}) {
       group.addEventListener("mousedown", (e) => {
         if (e.button !== 0 || drawModeType) return;
         e.stopPropagation();
-        const pt = getSvgPoint(e.clientX, e.clientY);
+        const inverse = group.getScreenCTM().inverse();
+        const pt = getSvgPoint(e.clientX, e.clientY, inverse);
         dragAction = {
+          inverse,
           kind: "message",
           id: msg.id,
           offsetY: msg.y - pt.y,
@@ -409,8 +465,10 @@ export function mountEditor(containerEl, initialModel, options = {}) {
       group.addEventListener("mousedown", (e) => {
         if (e.button !== 0 || drawModeType) return;
         e.stopPropagation();
-        const pt = getSvgPoint(e.clientX, e.clientY);
+        const inverse = group.getScreenCTM().inverse();
+        const pt = getSvgPoint(e.clientX, e.clientY, inverse);
         dragAction = {
+          inverse,
           kind: "note-move",
           id: note.id,
           lastX: pt.x,
@@ -420,29 +478,89 @@ export function mountEditor(containerEl, initialModel, options = {}) {
     }
   }
 
+  function locateFrame(id, back = false) {
+    const indexed = indexSequenceHierarchy(state);
+    if (!indexed.ok) { report(indexed.error.message); return; }
+    const q = indexed.value;
+    if (!back && focus.currentId === null) beforeFocusViewport = { ...state.navigation.viewport };
+    const result = back ? navigation.back(focus, q) : navigation.locate(focus, id, q);
+    if (!result.ok) { report(result.error.message); return; }
+    focus = result.value;
+    const path = navigation.path(focus, q);
+    if (!path.ok) { report(path.error.message); return; }
+    let nav = state.navigation;
+    let occurrence = rootPath(state);
+    for (const key of path.value) {
+      const node = q.index.nodesById.get(key);
+      occurrence = framePath(occurrence, node.kind === 'ref' ? 'ref' : 'fragment', node.nativeId);
+      nav = changeMode(nav, occurrence, 'expanded');
+    }
+    updateState({ ...state, navigation: nav });
+    if (focus.currentId === null && beforeFocusViewport) {
+      setViewport(beforeFocusViewport);
+      beforeFocusViewport = null;
+    }
+    const target = visibleFrames.find(h => h.model === state && JSON.stringify(h.path) === JSON.stringify(occurrence));
+    if (target) {
+      const bounds = target.border.getBoundingClientRect(), rect = svg.getBoundingClientRect();
+      if (bounds.width && bounds.height) {
+        const center = new DOMPoint(bounds.left + bounds.width / 2, bounds.top + bounds.height / 2).matrixTransform(svg.getScreenCTM().inverse());
+        const viewportCenter = new DOMPoint(rect.left + rect.width / 2, rect.top + rect.height / 2).matrixTransform(svg.getScreenCTM().inverse());
+        const v = state.navigation.viewport;
+        setViewport({ ...v, panX: v.panX + viewportCenter.x - center.x, panY: v.panY + viewportCenter.y - center.y });
+      }
+    }
+    svg.focus({ preventScroll: true });
+  }
+
   // Canvas interactions: right-click context menu & draw-mode rectangle
   const onContextMenu = (e) => {
+    if (!isActive()) return;
     e.preventDefault();
-    contextMenu.show(e.clientX, e.clientY);
+    svg.focus({ preventScroll: true });
+    const matches = visibleFrames.map(handle => ({ handle,
+      distance: boundaryDistance(handle.border.getBoundingClientRect(), e.clientX, e.clientY) }))
+      .filter(item => item.distance <= 4)
+      .sort((a, b) => a.distance - b.distance || b.handle.path.length - a.handle.path.length);
+    const selected = matches[0]?.handle;
+    if (!selected || drawModeType) {
+      if (!navigationOnly()) contextMenu.show(e.clientX, e.clientY);
+      return;
+    }
+    const commands = frameCommands(selected.mode).map(([label, mode]) => ({ label,
+      run() {
+        updateState({ ...state, navigation: changeMode(state.navigation, selected.path, mode) });
+        svg.focus({ preventScroll: true });
+      }
+    }));
+    if (selected.model === state) {
+      const id = selected.kind === 'ref' ? sequenceReferenceId(selected.frame.id) : sequenceFragmentId(selected.frame.id);
+      commands.push({ label: 'Locate in Hierarchy', run: () => locateFrame(id) });
+    }
+    if (focus.currentId !== null) commands.push({ label: 'Back to Parent', run: () => locateFrame(null, true) });
+    commands.push({ label: 'Open in New Window' , disabled: !options.onOpenFrame || (selected.kind === 'ref' && !selected.target),
+      run() { options.onOpenFrame(selected, cloneModel(state)); } });
+    contextMenu.show(e.clientX, e.clientY, commands);
   };
 
+  const focusDiagram = () => svg.focus({ preventScroll: true });
+  const onWheel = e => {
+    if (!isActive() || !svg.getScreenCTM()) return;
+    e.preventDefault();
+    const pixels = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? svg.clientHeight : 1);
+    zoomAtClient(e.clientX, e.clientY, Math.exp(-pixels * 0.002));
+  };
   const onSvgMouseDown = (e) => {
     contextMenu.hide();
+    if (e.button !== 0) return;
     if (!drawModeType) {
-      if (e.button === 0 || e.button === 1) {
-        if (e.button === 1) e.preventDefault();
-        svg.classList.add("dsd-panning");
-        dragAction = {
-          kind: "pan",
-          startClientX: e.clientX,
-          startClientY: e.clientY,
-          startScrollLeft: scrollHost.scrollLeft,
-          startScrollTop: scrollHost.scrollTop,
-        };
+      // Editing handlers stop propagation. Only actual empty canvas initiates pan.
+      if (e.target === svg || (e.target.classList.contains('dsd-canvas-bg') || e.target.matches('.sd-frame > rect')) && !e.target.closest('.dsd-nested-interaction')) {
+        dragAction = { kind: 'pan', x: e.clientX, y: e.clientY, view: { ...state.navigation.viewport } };
+        svg.classList.add('dsd-panning');
       }
       return;
     }
-    if (e.button !== 0) return;
     const pt = getSvgPoint(e.clientX, e.clientY);
     const preview = createSvgElement(document, "rect", {
       x: pt.x,
@@ -451,7 +569,7 @@ export function mountEditor(containerEl, initialModel, options = {}) {
       height: 1,
       class: "dsd-draw-preview",
     });
-    svg.appendChild(preview);
+    viewportGroup.appendChild(preview);
     dragAction = {
       kind: "draw-block",
       type: drawModeType,
@@ -464,15 +582,14 @@ export function mountEditor(containerEl, initialModel, options = {}) {
   };
 
   const onWindowMouseMove = (e) => {
+    if (!isActive()) { dragAction = null; return; }
     if (!dragAction) return;
-    if (dragAction.kind === "pan") {
-      const dx = e.clientX - dragAction.startClientX;
-      const dy = e.clientY - dragAction.startClientY;
-      scrollHost.scrollLeft = Math.max(0, dragAction.startScrollLeft - dx);
-      scrollHost.scrollTop = Math.max(0, dragAction.startScrollTop - dy);
+    if (dragAction.kind === 'pan') {
+      const view = dragAction.view;
+      setViewport({ ...view, panX: view.panX + e.clientX - dragAction.x, panY: view.panY + e.clientY - dragAction.y });
       return;
     }
-    const pt = getSvgPoint(e.clientX, e.clientY);
+    const pt = getSvgPoint(e.clientX, e.clientY, dragAction.inverse);
 
     if (dragAction.kind === "lifeline") {
       updateState(moveLifeline(state, dragAction.id, pt.x + dragAction.offsetX));
@@ -535,10 +652,9 @@ export function mountEditor(containerEl, initialModel, options = {}) {
   };
 
   const onWindowMouseUp = () => {
+    if (!isActive()) { dragAction = null; svg.classList.remove("dsd-panning"); return; }
     if (!dragAction) return;
-    if (dragAction.kind === "pan") {
-      svg.classList.remove("dsd-panning");
-    } else if (dragAction.kind === "draw-block") {
+    if (dragAction.kind === "draw-block") {
       const { type, x1, y1, x2, y2, preview } = dragAction;
       preview.remove();
       cancelDrawMode();
@@ -553,38 +669,33 @@ export function mountEditor(containerEl, initialModel, options = {}) {
       updateState(next);
     }
     dragAction = null;
+    svg.classList.remove('dsd-panning');
   };
 
   const onKeyDown = (e) => {
     if (!isActive()) return;
     if (e.key === "Escape" && drawModeType) {
+      dragAction?.preview?.remove();
       cancelDrawMode();
       dragAction = null;
     }
-  };
-
-  const onWheel = (e) => {
-    if (!isActive()) return;
-    if (e.target instanceof Element && e.target.closest(".dsd-modal-backdrop, .dsd-context-menu")) {
-      return;
-    }
-    e.preventDefault();
-    const svgRect = svg.getBoundingClientRect();
-    const offsetX = e.clientX - svgRect.left;
-    const offsetY = e.clientY - svgRect.top;
-    const factor = Math.exp(-e.deltaY * 0.0015);
-    const prevScale = currentScale;
-    const nextScale = setScale(prevScale * factor);
-    if (nextScale !== prevScale) {
-      const ratio = nextScale / prevScale;
-      scrollHost.scrollLeft = Math.max(0, scrollHost.scrollLeft + offsetX * (ratio - 1));
-      scrollHost.scrollTop = Math.max(0, scrollHost.scrollTop + offsetY * (ratio - 1));
+    if (document.activeElement !== svg) return;
+    if (e.key === 'Backspace' && focus.currentId !== null) { e.preventDefault(); locateFrame(null, true); }
+    else if (!e.ctrlKey && !e.metaKey && !e.altKey && ['1', '2', '3'].includes(e.key)) {
+      e.preventDefault();
+      updateState({ ...state, navigation: changeDepth(state.navigation, Number(e.key)) });
+    } else if (e.ctrlKey && ['+', '=', '-', '_', 'Add', 'Subtract'].includes(e.key)) {
+      e.preventDefault();
+      const rect = svg.getBoundingClientRect();
+      zoomAtClient(rect.left + rect.width / 2, rect.top + rect.height / 2,
+        ['-', '_', 'Subtract'].includes(e.key) ? 1 / 1.2 : 1.2);
     }
   };
 
+  svg.addEventListener('mousedown', focusDiagram, true);
+  svg.addEventListener('wheel', onWheel, { passive: false });
   svg.addEventListener("contextmenu", onContextMenu);
   svg.addEventListener("mousedown", onSvgMouseDown);
-  scrollHost.addEventListener("wheel", onWheel, { passive: false });
   window.addEventListener("mousemove", onWindowMouseMove);
   window.addEventListener("mouseup", onWindowMouseUp);
   document.addEventListener("keydown", onKeyDown);
@@ -592,28 +703,56 @@ export function mountEditor(containerEl, initialModel, options = {}) {
   render();
 
   return {
+    deactivate() {
+      dragAction?.preview?.remove();
+      dragAction = null;
+      cancelDrawMode();
+      contextMenu.hide();
+      interactionModal.close();
+      elementModal.close();
+      svg.classList.remove('dsd-panning');
+    },
+    getScale() { return state.navigation.viewport.zoom; },
+    setScale(scale) {
+      const rect = svg.getBoundingClientRect();
+      zoomAtClient(rect.left + rect.width / 2, rect.top + rect.height / 2, scale / state.navigation.viewport.zoom);
+      return state.navigation.viewport.zoom;
+    },
+    fitToContainer() {
+      const rect = svg.getBoundingClientRect();
+      if (rect.width < 40 || rect.height < 40) return state.navigation.viewport.zoom;
+      const zoom = Math.max(.05, Math.min(1.1, (rect.width - 32) / canvasSize.width, (rect.height - 32) / canvasSize.height));
+      setViewport({zoom, panX: 16, panY: 16});
+      return zoom;
+    },
     getModel() {
       return cloneModel(state);
     },
     setModel(nextModel) {
       cancelDrawMode();
-      updateState(cloneModel(nextModel), false);
+      dragAction = null;
+      contextMenu.hide();
+      interactionModal.close();
+      elementModal.close();
+      focus = { currentId: null, selectedId: null, expansion: {} };
+      beforeFocusViewport = null;
+      updateState(prepareNavigation(cloneModel(nextModel)), false);
+    },
+    setExternalContext(visible) {
+      state.navigation.externalContext = Boolean(visible);
+      onChange(cloneModel(state));
     },
     exportSvg() {
       return renderModelToSvgString(state);
     },
-    getScale() {
-      return currentScale;
-    },
-    setScale,
-    fitToContainer,
     openAddLifeline,
     openAddMessage,
     startDrawMode,
     destroy() {
+      svg.removeEventListener('mousedown', focusDiagram, true);
+      svg.removeEventListener('wheel', onWheel);
       svg.removeEventListener("contextmenu", onContextMenu);
       svg.removeEventListener("mousedown", onSvgMouseDown);
-      scrollHost.removeEventListener("wheel", onWheel);
       window.removeEventListener("mousemove", onWindowMouseMove);
       window.removeEventListener("mouseup", onWindowMouseUp);
       document.removeEventListener("keydown", onKeyDown);
