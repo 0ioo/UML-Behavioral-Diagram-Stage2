@@ -28,9 +28,9 @@ async function checkWorkspace(server) {
     const smartOpen = async (name, buffer) => page.locator('input[aria-label="Open File (Smart)"]').setInputFiles({
       name, buffer, mimeType: 'application/json',
     });
-    const save = async () => {
+    const save = async (name = 'Save JSON') => {
       const [file] = await Promise.all([
-        page.waitForEvent('download'), workspace.getByRole('button', { name: 'Save JSON', exact: true }).click(),
+        page.waitForEvent('download'), workspace.getByRole('button', { name, exact: true }).click(),
       ]);
       return readFile(await file.path());
     };
@@ -49,6 +49,42 @@ async function checkWorkspace(server) {
     await workspace.getByLabel('活動圖範例').selectOption('subactivity-nested');
     await canvas.locator('.hierarchy-frame').nth(2).waitFor();
     assert.equal(await canvas.locator('.hierarchy-frame').count(), 3);
+    const fullActivity = JSON.parse(await save());
+    const middle = canvas.locator('.hierarchy-hit[data-id="processing"]');
+    const point = await middle.evaluate(frame => {
+      const box = frame.getBoundingClientRect();
+      for (const fraction of [0.2, 0.4, 0.6, 0.8]) {
+        for (const [x, y] of [
+          [box.left + box.width * fraction, box.top], [box.left, box.top + box.height * fraction],
+        ]) {
+          if (document.elementFromPoint(x, y) === frame) return { x, y };
+        }
+      }
+      throw Error('Could not click the middle subactivity frame');
+    });
+    await page.mouse.click(point.x, point.y);
+    const action = name => workspace.getByRole('button', { name, exact: true });
+    await action('Collapse Subactivity').click();
+    assert.equal(await canvas.locator('.hierarchy-frame').count(), 2);
+    assert.deepEqual(await canvas.locator('.node-hit').evaluateAll(nodes => nodes.map(node => node.dataset.id)), ['A1']);
+    assert.equal(await canvas.locator('.edge-hit').count(), 0);
+    const collapsedActivity = JSON.parse(await save());
+    delete collapsedActivity.meta.savedAt;
+    delete fullActivity.meta.savedAt;
+    assert.deepEqual(collapsedActivity, fullActivity);
+    const exportSvg = (await save('Export SVG')).toString();
+    assert.equal((exportSvg.match(/data-hierarchy="/g) ?? []).length, 3);
+    const exportPng = await save('PNG');
+    assert.deepEqual([...exportPng.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10]);
+    await action('Focus Subactivity').click();
+    assert.deepEqual(await canvas.locator('.node-hit').evaluateAll(nodes => nodes.map(node => node.dataset.id)),
+      ['A2', 'A3', 'A4', 'A5']);
+    assert.equal(await canvas.locator('.hierarchy-frame[data-hierarchy="payment-sequence"]').count(), 0);
+    await action('Parent Subactivity').click();
+    assert.equal(await canvas.locator('.hierarchy-frame').count(), 3);
+    await action('Show All Subactivities').click();
+    assert.equal(await action('Parent Subactivity').isDisabled(), true);
+    assert.equal(await canvas.locator('.node-hit').count(), 5);
 
     await smartOpen('pretty-workflow.json', workflow);
     await workspace.locator('.combined-fragment').first().waitFor();
@@ -93,14 +129,14 @@ try {
   try {
     await dev.listen();
     await checkWorkspace(dev);
-    console.log('PASS Task 3 dev: classic bridge, AD reopen, nested SD round trip and BDD Smart Open.');
+    console.log('PASS Task 3 dev: AD bridge, hierarchy view and export, nested SD round trip and BDD Smart Open.');
   } finally {
     await dev.close();
   }
   const production = await preview({ preview: { host, port: 0 } });
   try {
     await checkWorkspace(production);
-    console.log('PASS Task 3 preview: classic bridge, AD reopen, nested SD round trip and BDD Smart Open.');
+    console.log('PASS Task 3 preview: AD bridge, hierarchy view and export, nested SD round trip and BDD Smart Open.');
   } finally {
     await new Promise((resolve) => production.httpServer.close(resolve));
   }

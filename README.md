@@ -134,4 +134,6 @@ UML-Behavioral-Diagram-Stage2/
 
 F1 的共用階層索引、查詢與 SMD 整合已完成。呼叫範例、複雜度及測試紀錄見 [F1 交付](docs/task3/F1-IMPLEMENTATION.md)。
 
+活動圖子活動可收合、聚焦或返回父層。JSON、SVG、PNG 匯出保留完整圖。見 [I3 可見性與橋接](docs/task3/I3-IMPLEMENTATION.md)。
+
 Task 3 Group A 合併： [Group A merge report](docs/task3/GROUP-A-MERGE.md) / [A1 normalization](docs/task3/A1-IMPLEMENTATION.md) / [A2 validation](docs/task3/A2-IMPLEMENTATION.md) / [A3 navigation](docs/task3/A3-IMPLEMENTATION.md). I3 visibility/bridge 和全量建置仍需共同驗收。
