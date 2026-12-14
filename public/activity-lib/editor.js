@@ -928,7 +928,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
       throw new Error('Activity project data has invalid elements or missing layout coordinates.');
     }
     const validation = HL.validateDocument(result.doc);
-    if (!validation.ok) throw new Error(validation.message);
+    if (!validation.ok) throw new Error(strict ? validation.message : '子活動資料不合法：' + validation.message);
     if (result.doc.hierarchies) HL.refresh(result.doc);
     return result;
   }
@@ -1230,6 +1230,8 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
       }
       const prepared = prepareInput(snapshot, true);
       return () => {
+        const openDlg = $('#open-dialog');
+        if (openDlg && openDlg.open) openDlg.close();
         applyInput(prepared, prepared.doc.meta.name, true, { clean: true });
         sampleSel.value = '';
         lastSampleValue = '';

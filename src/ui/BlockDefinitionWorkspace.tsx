@@ -97,7 +97,7 @@ export function BlockDefinitionWorkspace({ ref, isActive }: Props) {
 
   useImperativeHandle(ref, () => ({
     importJsonText, fitToView,
-    exportProjectSnapshot: () => ({ ...doc }),
+    exportProjectSnapshot: () => structuredClone(doc) as unknown as Record<string, unknown>,
     prepareProjectSnapshot(snapshot) {
       const next = readBlockDefinition(JSON.stringify(snapshot));
       return () => {

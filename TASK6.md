@@ -14,4 +14,4 @@ Save Project downloads a `uml-behavioral-project` v1 JSON containing State Machi
 - `npm test` — unit tests including project document validation.
 - `npm run build` — typecheck and production build.
 - `npm install --no-save --package-lock=false playwright-core` — optional browser test dependency.
-- `node tests/browser/task6-project.mjs` — browser regression against the production build, using Microsoft Edge by default. Set `O3_BROWSER_CHANNEL=chrome` for Chrome.
+- `node tests/browser/task6-project.mjs` — browser regression against the production build, using Microsoft Edge by default. Set `BROWSER_CHANNEL=chrome` for Chrome.

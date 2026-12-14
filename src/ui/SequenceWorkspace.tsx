@@ -176,8 +176,9 @@ export const SequenceWorkspace = forwardRef<DiagramWorkspaceHandle, SequenceWork
           if (snapshot.format !== 'sequence-diagram' || snapshot.version !== 1 || !isValidLayoutModel(snapshot)) {
             throw new Error('Invalid Sequence layout snapshot.');
           }
-          const model = snapshot as unknown as SequenceLayoutModel;
+          const model = structuredClone(snapshot) as unknown as SequenceLayoutModel;
           return () => {
+            setSavedModalOpen(false);
             applyImportedModel(model, false);
             setStatus({ text: 'Sequence diagram restored from project.', isError: false });
           };

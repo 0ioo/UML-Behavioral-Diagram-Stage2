@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
+import { ReferenceRegistry } from '../../src/references/referenceRegistry';
+import { isValidLayoutModel } from '../../src/sequence/persistence/storage.js';
 import { PROJECT_KINDS, prepareProject, readProject, serializeProject, type ProjectKind } from '../../src/shared/projectDocument';
 import type { DiagramWorkspaceHandle } from '../../src/shared/diagramContract';
 
@@ -41,5 +43,58 @@ describe('project documents', () => {
     workspaces['interaction-overview'].prepareProjectSnapshot = () => { throw new Error('invalid IOD'); };
     expect(() => prepareProject(project, workspaces)).toThrow('invalid IOD');
     expect(restore).not.toHaveBeenCalled();
+  });
+});
+
+describe('ReferenceRegistry.validateDefinitions', () => {
+  it('trims valid names and preserves process algebra expressions', () => {
+    expect(
+      ReferenceRegistry.validateDefinitions([
+        { name: '  AuthFlow  ', processAlgebra: '  login -> STOP  ' },
+      ]),
+    ).toEqual([{ name: 'AuthFlow', processAlgebra: '  login -> STOP  ' }]);
+  });
+
+  it('rejects non-arrays, blank fields, and duplicate names', () => {
+    expect(() => ReferenceRegistry.validateDefinitions('bad')).toThrow('Invalid project reference definitions.');
+    expect(() => ReferenceRegistry.validateDefinitions([{ name: '   ', processAlgebra: 'STOP' }])).toThrow(
+      'Reference name must not be empty.',
+    );
+    expect(() => ReferenceRegistry.validateDefinitions([{ name: 'RefA', processAlgebra: '   ' }])).toThrow(
+      'Process-algebra definition must not be empty.',
+    );
+    expect(() =>
+      ReferenceRegistry.validateDefinitions([
+        { name: 'RefA', processAlgebra: 'a -> STOP' },
+        { name: '  RefA  ', processAlgebra: 'b -> STOP' },
+      ]),
+    ).toThrow('Duplicate reference name "RefA".');
+  });
+});
+
+describe('isValidLayoutModel', () => {
+  const validModel = {
+    diagramId: 'seq-1',
+    lifelines: [{ id: 'l1', x: 40 }],
+    messages: [{ id: 'm1', interaction: 'ping', sender: 'l1', receiver: 'l1', y: 80 }],
+    fragments: [{ id: 'f1', type: 'alt', x: 10, y: 20, width: 100, height: 60 }],
+    references: [],
+    notes: [],
+    activations: [],
+  };
+
+  it('accepts a valid sequence layout model', () => {
+    expect(isValidLayoutModel(validModel)).toBe(true);
+  });
+
+  it('rejects negative fragment dimensions or non-array optional collections', () => {
+    expect(
+      isValidLayoutModel({
+        ...validModel,
+        fragments: [{ id: 'f1', type: 'alt', x: 10, y: 20, width: -1, height: 60 }],
+      }),
+    ).toBe(false);
+    expect(isValidLayoutModel({ ...validModel, notes: {} })).toBe(false);
+    expect(isValidLayoutModel({ ...validModel, references: 'bad' })).toBe(false);
   });
 });
