@@ -3,6 +3,7 @@
  * (PrettyAD renderer + Sugiyama swimlane layout + scoped mountActivityEditor).
  */
 
+import { publishActivityHierarchyBridge } from '../shared/hierarchy/adapters/activity/bridge';
 import { installActivityParser } from './processAlgebra';
 
 export interface ActivityEditorOptions {
@@ -71,8 +72,9 @@ function appendScript(src: string): Promise<void> {
 }
 
 export function loadActivityEngine(): Promise<void> {
-  if (typeof window !== 'undefined' && typeof window.mountActivityEditor === 'function') {
-    return Promise.resolve();
+  if (typeof window !== 'undefined') {
+    publishActivityHierarchyBridge(window);
+    if (typeof window.mountActivityEditor === 'function') return Promise.resolve();
   }
   if (!loadPromise) {
     installActivityParser(window);
