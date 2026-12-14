@@ -30,6 +30,9 @@ export interface DiagramProcessAlgebra {
 
 export interface DiagramWorkspaceHandle {
   importJsonText: (text: string, filename: string) => Promise<void> | void;
+  markProjectSaved?: () => void;
+  exportProjectSnapshot?: () => Record<string, unknown>;
+  prepareProjectSnapshot?: (snapshot: Record<string, unknown>) => () => void;
   fitToView: () => void;
   getProcessAlgebra?: () => DiagramProcessAlgebra | null;
 }
@@ -136,4 +139,3 @@ export function detectDiagramKind(parsed: unknown): DiagramKind | null {
 
   return null;
 }
-

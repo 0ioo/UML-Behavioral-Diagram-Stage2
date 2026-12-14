@@ -10,6 +10,9 @@ export interface ActivityEditorOptions {
 }
 
 export interface ActivityEditorInstance {
+  markProjectSaved?: () => void;
+  exportProjectSnapshot: () => Record<string, unknown>;
+  prepareProjectSnapshot: (snapshot: Record<string, unknown>) => () => void;
   render: () => void;
   fit: () => void;
   importJsonText: (text: string, filename: string) => boolean;

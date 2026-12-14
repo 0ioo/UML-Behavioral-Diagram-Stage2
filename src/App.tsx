@@ -6,6 +6,8 @@ import {
   type DiagramKind,
   type DiagramWorkspaceHandle,
 } from './shared/diagramContract';
+import { downloadFile } from './shared/download';
+import { isProjectFile, isProjectKind, prepareProject, serializeProject } from './shared/projectDocument';
 import { InteractionOverviewWorkspace } from './ui/InteractionOverviewWorkspace';
 import { ActivityWorkspace } from './ui/ActivityWorkspace';
 import { BlockDefinitionWorkspace } from './ui/BlockDefinitionWorkspace';
@@ -37,6 +39,8 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
   const [conversionTarget, setConversionTarget] = useState<ConvertibleDiagramKind | ''>('');
   const [previewLink, setPreviewLink] = useState<string | null>(null);
 
+  const [projectFilename, setProjectFilename] = useState('behavioral-diagrams.project.json');
+  const openFileSequence = useRef(0);
   const shellRef = useRef<HTMLDivElement>(null);
   const smRef = useRef<DiagramWorkspaceHandle>(null);
   const seqRef = useRef<DiagramWorkspaceHandle>(null);
@@ -93,9 +97,31 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
     }, 4500);
   };
 
-  const handleSmartOpen = async (file: File) => {
+  const getProjectWorkspaces = () => {
+    if (!smRef.current || !seqRef.current || !actRef.current || !bddRef.current || !iodRef.current) {
+      throw new Error('One or more diagram editors are unavailable.');
+    }
+    return { 'state-machine': smRef.current, sequence: seqRef.current, activity: actRef.current, 'block-definition': bddRef.current, 'interaction-overview': iodRef.current };
+  };
+
+  const handleSaveProject = () => {
     try {
-      const text = await file.text();
+      const activeDiagram = isProjectKind(activeTab) ? activeTab : 'state-machine';
+      const editors = getProjectWorkspaces();
+      const project = serializeProject(editors, activeDiagram);
+      downloadFile(projectFilename, project, 'application/json');
+      Object.values(editors).forEach(editor => editor.markProjectSaved?.());
+      showNotice(`Saved project "${projectFilename}".`);
+    } catch (error) {
+      showNotice(error instanceof Error ? error.message : String(error), true);
+    }
+  };
+
+  const handleSmartOpen = async (file: File) => {
+    const request = ++openFileSequence.current;
+    try {
+      const text = (await file.text()).replace(/^\uFEFF/, '');
+      if (request !== openFileSequence.current) return;
       let parsed: unknown;
       try {
         parsed = JSON.parse(text);
@@ -104,6 +130,18 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
         return;
       }
 
+      if (isProjectFile(parsed)) {
+        const prepared = prepareProject(parsed, getProjectWorkspaces());
+        if (!window.confirm('Open this project and replace the current diagrams included in the project?')) return;
+        prepared.restore();
+        setActiveTab(prepared.activeDiagram);
+        setProjectFilename(file.name);
+        setConversionTarget('');
+        setConversionError(null);
+        setPreviewLink(null);
+        showNotice(`Opened project "${file.name}".`);
+        return;
+      }
       const kind = detectDiagramKind(parsed);
       if (!kind) {
         showNotice(`無法自動辨識「${file.name}」所屬圖表類型（State Machine / Sequence / Activity / BDD / IOD）。`, true);
@@ -116,12 +154,15 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
       setPreviewLink(null);
       const targetRef = workspaces[kind];
       await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+      if (request !== openFileSequence.current) return;
       if (!targetRef.current) throw new Error('工作區尚未就緒');
       await targetRef.current.importJsonText(text, file.name);
+      if (request !== openFileSequence.current) return;
       showNotice(kind === 'state-machine'
         ? `Smart Open 已辨識「${file.name}」為 ${KIND_LABELS[kind]}。`
         : `Smart Open 已辨識為 ${KIND_LABELS[kind]} 並開啟「${file.name}」。`);
     } catch (err) {
+      if (request !== openFileSequence.current) return;
       showNotice(`讀取檔案失敗：${err instanceof Error ? err.message : String(err)}`, true);
     }
   };
@@ -184,10 +225,13 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
               Open Converted Diagram
             </button>
           </>}
+          <button type="button" className="btn-smart-open" onClick={handleSaveProject}>
+            Save Project
+          </button>
           <FileButton
             label="Open File (Smart)"
             className="btn-smart-open"
-            title="開啟 State Machine / Sequence / Activity / BDD / IOD JSON 或 *.smd.json，自動辨識圖種並切換分頁"
+            title="Open a project or import State Machine / Sequence / Activity / BDD / IOD JSON."
             onFile={handleSmartOpen}
           />
         </div>
@@ -236,4 +280,3 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
     </div>
   );
 }
-

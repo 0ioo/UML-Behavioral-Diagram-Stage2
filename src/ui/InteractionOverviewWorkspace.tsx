@@ -57,6 +57,20 @@ export function InteractionOverviewWorkspace({
   }
   useImperativeHandle(ref, () => ({
     fitToView: () => fit(doc.nodes),
+    exportProjectSnapshot: () => ({ format, version: 1, ...doc }),
+    prepareProjectSnapshot(snapshot) {
+      if (snapshot.version !== 1) throw new Error('Invalid IOD snapshot version.');
+      const data = parseDrawing(JSON.stringify(snapshot));
+      return () => {
+        setError('');
+        drag.current = null;
+        setDoc(data);
+        fit(data.nodes);
+        select('');
+        setSource('');
+        setTool('Select');
+      };
+    },
     importJsonText(text) {
       try {
         const data = parseDrawing(text);

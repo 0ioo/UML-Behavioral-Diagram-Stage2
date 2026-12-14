@@ -40,4 +40,3 @@ export function convertDiagram(project: DiagramProcessAlgebra, from: Convertible
     : flowDocument(converted, body, definitions, to);
   return { kind: to, name: converted.name, file: JSON.stringify({ ...document, format: DIAGRAM_FORMATS[to] }) };
 }
-

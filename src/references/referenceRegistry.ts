@@ -131,6 +131,21 @@ export class ReferenceRegistry {
     return this.read().definitions;
   }
 
+  replaceAll(entries: unknown): ProcessDefinition[] {
+    if (!Array.isArray(entries)) throw new Error('Invalid project reference definitions.');
+    const names = new Set<string>();
+    const definitions = entries.map((entry) => {
+      if (!entry || typeof entry !== 'object') throw new Error('Invalid project reference definition.');
+      const name = this.validateName(entry.name);
+      const processAlgebra = this.validateDefinition(entry.processAlgebra);
+      if (names.has(name)) throw new Error(`Duplicate reference name "${name}".`);
+      names.add(name);
+      return { name, processAlgebra };
+    });
+    this.write({ schemaVersion: '1.0', definitions });
+    return definitions;
+  }
+
   resolve(name: string): ProcessDefinition {
     const referenceName = this.validateName(name);
     const definition = this.read().definitions.find(
