@@ -106,7 +106,7 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
 
       const kind = detectDiagramKind(parsed);
       if (!kind) {
-        showNotice(`無法自動辨識「${file.name}」所屬圖表類型（State Machine / Sequence / Activity / BDD）。`, true);
+        showNotice(`無法自動辨識「${file.name}」所屬圖表類型（State Machine / Sequence / Activity / BDD / IOD）。`, true);
         return;
       }
 
@@ -115,9 +115,9 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
       setConversionError(null);
       setPreviewLink(null);
       const targetRef = workspaces[kind];
-      requestAnimationFrame(() => {
-        targetRef.current?.importJsonText(text, file.name);
-      });
+      await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+      if (!targetRef.current) throw new Error('工作區尚未就緒');
+      await targetRef.current.importJsonText(text, file.name);
       showNotice(kind === 'state-machine'
         ? `Smart Open 已辨識「${file.name}」為 ${KIND_LABELS[kind]}。`
         : `Smart Open 已辨識為 ${KIND_LABELS[kind]} 並開啟「${file.name}」。`);
@@ -187,7 +187,7 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
           <FileButton
             label="Open File (Smart)"
             className="btn-smart-open"
-            title="開啟 State Machine / Sequence / Activity / BDD JSON 或 *.smd.json，自動辨識圖種並切換分頁"
+            title="開啟 State Machine / Sequence / Activity / BDD / IOD JSON 或 *.smd.json，自動辨識圖種並切換分頁"
             onFile={handleSmartOpen}
           />
         </div>
@@ -229,7 +229,7 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
       <div className="workspace-slot" hidden={activeTab !== 'activity'}>
         <ActivityWorkspace ref={actRef} isActive={activeTab === 'activity'} />
       </div>
-      <div className="workspace-slot" hidden={activeTab !== 'interaction-overview'}><InteractionOverviewWorkspace ref={iodRef} /></div>
+      <div className="workspace-slot" hidden={activeTab !== 'interaction-overview'}><InteractionOverviewWorkspace ref={iodRef} isActive={activeTab === 'interaction-overview'} /></div>
       <div className="workspace-slot" hidden={activeTab !== 'block-definition'}>
         <BlockDefinitionWorkspace ref={bddRef} isActive={activeTab === 'block-definition'} />
       </div>
