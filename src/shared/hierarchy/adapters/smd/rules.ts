@@ -3,17 +3,13 @@ import type { StateMachineDocument } from '../../../../types/graph';
 import type { HierarchyChange, HierarchyResult, RegionValidationApi } from '../../../../types/hierarchy';
 import { regionValidation } from '../../../../model/regionValidation';
 import { readHierarchyMetadata } from '../../../../model/hierarchyMetadata';
-import { buildHierarchyQueries } from '../../core/index';
 import type { HierarchySnapshot } from '../../contracts/types';
-import type { Diagnostic, DiagnosticsApi, Result } from '../../validation/diagnostics';
+import { diagnostics, type Diagnostic, type Result } from '../../validation/diagnostics';
+import { structure } from '../../validation/structure';
 import { createTransactionApi, type SemanticRules } from '../../validation/transactions';
 import { indexSmdHierarchy, smdHierarchyId, smdMemberId } from './model';
 
 export type SmdRules = SemanticRules<StateMachineDocument>;
-const diagnostics: DiagnosticsApi = {
-  error: details => ({ ...details, severity: 'error' }),
-  warning: details => ({ ...details, severity: 'warning' }),
-};
 function failure(code: string, message: string, ids: Diagnostic['ids'] = []): Result<never> {
   return { ok: false, error: diagnostics.error({ code, message, ids, source: 'semantic' }) };
 }
@@ -71,9 +67,8 @@ export function createSmdRules(
   };
 }
 
-/** SMD keeps its native geometry/metadata writer until I1's generic mutations land.
- * Its immutable native proposal enters the very same validation/commit pipeline.
- * No editor, history, file, or PA state is installed here.
+/** Validate the immutable SMD proposal before the host installs it.
+ * The native writer prepares geometry and metadata before this transaction.
  */
 export function commitSmdHierarchyChange(
   original: StateMachineDocument, change: HierarchyChange,
@@ -94,11 +89,7 @@ export function commitSmdHierarchyChange(
     diagnostics,
     // Native model already produced this proposal; do not duplicate its mutations.
     mutations: { propose: () => ({ ok: true, value: snapshot(projected.value) }) },
-    // I2's StructureApi is still a contract. Use F1's actual ID/parent/cycle checks.
-    structure: { validate: candidate => {
-      const checked = buildHierarchyQueries(candidate);
-      return checked.ok ? { ok: true, value: undefined } : checked;
-    } },
+    structure,
     rules: createSmdRules(change.doc, validation, semantic),
     stage: () => ({ ok: true, value: change.doc }),
   });

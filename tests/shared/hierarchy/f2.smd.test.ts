@@ -1,9 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createHierarchyModel } from '../../../src/model/hierarchy';
 import { regionValidation } from '../../../src/model/regionValidation';
 import { createHierarchyFromMenu } from '../../../src/editor/hierarchyCreation';
 import { createMembershipSessionApi } from '../../../src/editor/membershipSession';
 import { commitSmdHierarchyChange, createSmdRules } from '../../../src/shared/hierarchy/adapters/smd/rules';
+import { structure } from '../../../src/shared/hierarchy/validation/structure';
 import { hierarchyFixture } from './fixtures';
 import { linear, nested, sideEntry, alternatives } from '../../fixtures/hierarchy';
 import type { HierarchyResult } from '../../../src/types/hierarchy';
@@ -128,6 +129,26 @@ describe('F2 native SMD transactions', () => {
       { ...created.doc, nodes: created.doc.nodes.slice(1) },
       { ...created.doc, edges: created.doc.edges.map(e => ({ ...e, label: 'changed' })) },
     ]) expect(commitSmdHierarchyChange(created.doc, { ...created, doc }).ok).toBe(false);
+  });
+  it('stops before checking SMD semantics when the shared structure validator rejects a proposal', () => {
+    const original = linear();
+    const change = rooted(original);
+    const before = structuredClone(original);
+    const semantic = vi.fn(regionValidation.validate);
+    const guard = vi.spyOn(structure, 'validate').mockReturnValueOnce({ ok: false, error: {
+      code: 'PARTIAL_OVERLAP', severity: 'error', source: 'structure',
+      message: 'Unrelated hierarchies overlap.', ids: [],
+    } });
+    try {
+      expect(commitSmdHierarchyChange(original, change, { validate: semantic })).toMatchObject({
+        ok: false, error: { message: 'Unrelated hierarchies overlap.' },
+      });
+      expect(guard).toHaveBeenCalledWith(expect.anything(), { unrelatedMembership: 'disjoint' });
+      expect(semantic).not.toHaveBeenCalled();
+      expect(original).toEqual(before);
+    } finally {
+      guard.mockRestore();
+    }
   });
   it('rejects moving orthogonal lanes or splitting their member sets', () => {
     const doc = nested(); doc.regions[1].role = 'orthogonal-region';

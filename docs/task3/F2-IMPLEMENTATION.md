@@ -66,9 +66,9 @@ SMD Modify 以原生 validator 驗證被編輯區域與 scope，再加共用交�
 
 基線中 I1 `core/mutations.ts`、I2 `validation/structure.ts`、A2 `validation/diagnostics.ts` 仍只有契約。F2 不實作或改寫他們的檔案。
 
-共用引擎已依上述介面完成注入及三圖標準 snapshot 測試。SMD 正式入口以現有 immutable native model 提供 candidate，由 F1 正式索引作 ID／parent／cycle 檢查，並由原 SMD validator 處理部分重疊及專屬語意；adapter 使用契約相容的診斷建構。這是有實際 SMD 呼叫的過渡串接，並非宣稱 I1／I2／A2 或三圖原生整合已完成。
+共用引擎已依上述介面完成注入及三圖標準 snapshot 測試。SMD 正式入口以原生模型提供不可變候選，再使用 I2 共用結構驗證、A2 共用診斷及原 SMD 專屬規則。結構驗證使用 F1 索引；原生模型保留幾何、入口及 PA metadata 的寫回責任。
 
-I1/I2/A2 完成後，各 editor 可直接提供正式 mutations／structure／diagnostics／rules／stage 給 `createTransactionApi`；不需要改交易引擎。AD/SD 原生編輯串接由其 Owner 完成。本交付未改 AD classic bridge、SD AST 或 renderer。
+各 editor 透過 `createTransactionApi` 注入 mutations、structure、diagnostics、rules 與 stage。AD 和 SD 的原生編輯接點由各圖種負責。
 
 ## 驗證紀錄
 

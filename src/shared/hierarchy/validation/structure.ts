@@ -28,6 +28,9 @@ export function createStructure({ diagnostics }: StructureDependencies): Structu
       const success = { ok: true, value: undefined } as const;
       if (unrelatedMembership === 'allow') return success;
       const index = built.value;
+      // Single direct ownership makes overlap between unrelated subtrees impossible.
+      if (unrelatedMembership === 'disjoint' &&
+          [...index.index.membershipById.values()].every(owners => owners.length === 1)) return success;
       const scopes = new Map<HierarchyId | null, Map<MemberId, HierarchyId>>();
       const previous = new Map<HierarchyId, Set<MemberId>>();
       for (const node of candidate.nodes) {
