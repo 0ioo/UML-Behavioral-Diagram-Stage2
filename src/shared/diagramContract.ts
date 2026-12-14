@@ -29,6 +29,8 @@ export interface DiagramProcessAlgebra {
 
 export interface DiagramWorkspaceHandle {
   importJsonText: (text: string, filename: string) => Promise<void> | void;
+  exportProjectSnapshot?: () => Record<string, unknown>;
+  prepareProjectSnapshot?: (snapshot: Record<string, unknown>) => () => void;
   fitToView: () => void;
   getProcessAlgebra?: () => DiagramProcessAlgebra | null;
 }

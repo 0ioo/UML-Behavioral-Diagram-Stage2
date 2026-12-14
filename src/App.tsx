@@ -6,6 +6,8 @@ import {
   type DiagramKind,
   type DiagramWorkspaceHandle,
 } from './shared/diagramContract';
+import { downloadFile } from './shared/download';
+import { isProjectFile, isProjectKind, prepareProject, serializeProject } from './shared/projectDocument';
 import { ActivityWorkspace } from './ui/ActivityWorkspace';
 import { BlockDefinitionWorkspace } from './ui/BlockDefinitionWorkspace';
 import { FileButton } from './ui/FileButton';
@@ -34,6 +36,8 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
   const [conversionTarget, setConversionTarget] = useState<ConvertibleDiagramKind | ''>('');
   const [previewLink, setPreviewLink] = useState<string | null>(null);
 
+  const [projectFilename, setProjectFilename] = useState('behavioral-diagrams.project.json');
+  const openFileSequence = useRef(0);
   const shellRef = useRef<HTMLDivElement>(null);
   const smRef = useRef<DiagramWorkspaceHandle>(null);
   const seqRef = useRef<DiagramWorkspaceHandle>(null);
@@ -89,9 +93,29 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
     }, 4500);
   };
 
-  const handleSmartOpen = async (file: File) => {
+  const getProjectWorkspaces = () => {
+    if (!smRef.current || !seqRef.current || !actRef.current) {
+      throw new Error('One or more diagram editors are unavailable.');
+    }
+    return { 'state-machine': smRef.current, sequence: seqRef.current, activity: actRef.current };
+  };
+
+  const handleSaveProject = () => {
     try {
-      const text = await file.text();
+      const activeDiagram = isProjectKind(activeTab) ? activeTab : 'state-machine';
+      const project = serializeProject(getProjectWorkspaces(), activeDiagram);
+      downloadFile(projectFilename, project, 'application/json');
+      showNotice(`Saved project "${projectFilename}".`);
+    } catch (error) {
+      showNotice(error instanceof Error ? error.message : String(error), true);
+    }
+  };
+
+  const handleSmartOpen = async (file: File) => {
+    const request = ++openFileSequence.current;
+    try {
+      const text = (await file.text()).replace(/^\uFEFF/, '');
+      if (request !== openFileSequence.current) return;
       let parsed: unknown;
       try {
         parsed = JSON.parse(text);
@@ -100,6 +124,18 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
         return;
       }
 
+      if (isProjectFile(parsed)) {
+        const prepared = prepareProject(parsed, getProjectWorkspaces());
+        if (!window.confirm('Open this project and replace the current State Machine, Sequence, and Activity diagrams?')) return;
+        prepared.restore();
+        setActiveTab(prepared.activeDiagram);
+        setProjectFilename(file.name);
+        setConversionTarget('');
+        setConversionError(null);
+        setPreviewLink(null);
+        showNotice(`Opened project "${file.name}".`);
+        return;
+      }
       const kind = detectDiagramKind(parsed);
       if (!kind) {
         showNotice(`無法自動辨識「${file.name}」所屬圖表類型（State Machine / Sequence / Activity / BDD）。`, true);
@@ -112,12 +148,13 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
       setPreviewLink(null);
       const targetRef = workspaces[kind];
       requestAnimationFrame(() => {
-        targetRef.current?.importJsonText(text, file.name);
+        if (request === openFileSequence.current) targetRef.current?.importJsonText(text, file.name);
       });
       showNotice(kind === 'state-machine'
         ? `Smart Open 已辨識「${file.name}」為 ${KIND_LABELS[kind]}。`
         : `Smart Open 已辨識為 ${KIND_LABELS[kind]} 並開啟「${file.name}」。`);
     } catch (err) {
+      if (request !== openFileSequence.current) return;
       showNotice(`讀取檔案失敗：${err instanceof Error ? err.message : String(err)}`, true);
     }
   };
@@ -180,10 +217,13 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
               Open Converted Diagram
             </button>
           </>}
+          <button type="button" className="btn-smart-open" onClick={handleSaveProject}>
+            Save Project
+          </button>
           <FileButton
             label="Open File (Smart)"
             className="btn-smart-open"
-            title="開啟 State Machine / Sequence / Activity / BDD JSON 或 *.smd.json，自動辨識圖種並切換分頁"
+            title="Open a project or import a State Machine, Sequence, Activity, or BDD JSON file."
             onFile={handleSmartOpen}
           />
         </div>

@@ -7,6 +7,7 @@ import { mountEditor } from '../sequence/editor/svgEditor.js';
 import { computeInitialLayout } from '../sequence/layout/layoutEngine.js';
 import {
   deleteSavedLayout,
+  isValidLayoutModel,
   listSavedDiagramIds,
   loadLayout,
   loadOrComputeLayout,
@@ -116,6 +117,14 @@ export const SequenceWorkspace = forwardRef<DiagramWorkspaceHandle, SequenceWork
       [ensureEditor],
     );
 
+    const applyImportedModel = useCallback((model: SequenceLayoutModel, dirty: boolean) => {
+      currentRawRef.current = null;
+      openedModelRef.current = structuredClone(model);
+      ensureEditor(model);
+      setModelSummary(model);
+      setIsDirty(dirty);
+    }, [ensureEditor]);
+
     const importJsonText = useCallback(
       (text: string, filename: string) => {
         try {
@@ -126,11 +135,7 @@ export const SequenceWorkspace = forwardRef<DiagramWorkspaceHandle, SequenceWork
             navigationContext: view.spec.context, navigationViewKey: view.spec.key,
           } : imported!.model;
           const source = imported?.source ?? 'imported-layout';
-          currentRawRef.current = null;
-          openedModelRef.current = JSON.parse(JSON.stringify(model)) as SequenceLayoutModel;
-          ensureEditor(model);
-          setModelSummary(model);
-          setIsDirty(true);
+          applyImportedModel(model, true);
           const kindMsg =
             source === 'imported-layout'
               ? `已原樣匯入循序圖存檔「${model.diagramId}」（未重新排版）`
@@ -145,7 +150,7 @@ export const SequenceWorkspace = forwardRef<DiagramWorkspaceHandle, SequenceWork
           });
         }
       },
-      [ensureEditor],
+      [applyImportedModel],
     );
 
     useEffect(() => {
@@ -162,6 +167,20 @@ export const SequenceWorkspace = forwardRef<DiagramWorkspaceHandle, SequenceWork
       ref,
       () => ({
         importJsonText,
+        exportProjectSnapshot() {
+          if (!editorRef.current) throw new Error('No Sequence diagram is open.');
+          return JSON.parse(serializeLayout(editorRef.current.getModel()));
+        },
+        prepareProjectSnapshot(snapshot) {
+          if (snapshot.format !== 'sequence-diagram' || snapshot.version !== 1 || !isValidLayoutModel(snapshot)) {
+            throw new Error('Invalid Sequence layout snapshot.');
+          }
+          const model = snapshot as unknown as SequenceLayoutModel;
+          return () => {
+            applyImportedModel(model, false);
+            setStatus({ text: 'Sequence diagram restored from project.', isError: false });
+          };
+        },
         getProcessAlgebra() {
           const model = editorRef.current?.getModel();
           return model && !model.navigationContext ? readProcessAlgebra(model.title || model.diagramId, model.meta) : null;
@@ -170,7 +189,7 @@ export const SequenceWorkspace = forwardRef<DiagramWorkspaceHandle, SequenceWork
           editorRef.current?.fitToContainer();
         },
       }),
-      [importJsonText],
+      [applyImportedModel, importJsonText],
     );
 
     const handleSaveBrowser = () => {
