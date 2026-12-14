@@ -286,6 +286,9 @@ export const StateMachineWorkspace = forwardRef<DiagramWorkspaceHandle, StateMac
     useImperativeHandle(
       ref,
       () => ({
+        markProjectSaved() {
+          setSaved(doc ? { doc, name: docName } : null);
+        },
         exportProjectSnapshot() {
           if (isModifying) throw new Error('Accept or reject the current State Machine hierarchy edit before saving.');
           if (!doc) return { closed: true };

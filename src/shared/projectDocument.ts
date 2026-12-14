@@ -1,7 +1,7 @@
 import type { DiagramWorkspaceHandle } from './diagramContract';
 
 export const PROJECT_FORMAT = 'uml-behavioral-project';
-export const PROJECT_KINDS = ['state-machine', 'sequence', 'activity'] as const;
+export const PROJECT_KINDS = ['state-machine', 'sequence', 'activity', 'block-definition', 'interaction-overview'] as const;
 export type ProjectKind = (typeof PROJECT_KINDS)[number];
 type DiagramSnapshot = Record<string, unknown>;
 type ProjectWorkspaces = Record<ProjectKind, DiagramWorkspaceHandle>;
@@ -10,7 +10,7 @@ interface ProjectDocument {
   format: typeof PROJECT_FORMAT;
   version: 1;
   activeDiagram: ProjectKind;
-  diagrams: Record<ProjectKind, DiagramSnapshot>;
+  diagrams: Partial<Record<ProjectKind, DiagramSnapshot>>;
 }
 
 function isRecord(value: unknown): value is DiagramSnapshot {
@@ -36,11 +36,20 @@ export function readProject(value: unknown): ProjectDocument {
   if (!isRecord(stateMachine) || !isRecord(sequence) || !isRecord(activity)) {
     throw new Error('The project must contain State Machine, Sequence, and Activity diagrams.');
   }
+  const diagrams: Partial<Record<ProjectKind, DiagramSnapshot>> = { 'state-machine': stateMachine, sequence, activity };
+  for (const kind of ['block-definition', 'interaction-overview'] as const) {
+    if (Object.hasOwn(value.diagrams, kind)) {
+      const snapshot = value.diagrams[kind];
+      if (!isRecord(snapshot)) throw new Error(`Invalid ${kind} snapshot.`);
+      diagrams[kind] = snapshot;
+    }
+  }
+  if (!diagrams[value.activeDiagram]) throw new Error('Active diagram is missing from project.');
   return {
     format: PROJECT_FORMAT,
     version: 1,
     activeDiagram: value.activeDiagram,
-    diagrams: { 'state-machine': stateMachine, sequence, activity },
+    diagrams,
   };
 }
 
@@ -55,11 +64,13 @@ export function serializeProject(workspaces: ProjectWorkspaces, activeDiagram: P
 
 export function prepareProject(value: unknown, workspaces: ProjectWorkspaces) {
   const project = readProject(value);
-  const apply = PROJECT_KINDS.map((kind) => {
+  const apply = PROJECT_KINDS.flatMap((kind) => {
+    const snapshot = project.diagrams[kind];
+    if (!snapshot) return [];
     try {
       const workspace = workspaces[kind];
       if (!workspace.prepareProjectSnapshot) throw new Error('Workspace cannot reopen project data.');
-      return workspace.prepareProjectSnapshot(project.diagrams[kind]);
+      return [workspace.prepareProjectSnapshot(snapshot)];
     } catch (error) {
       throw new Error(`${kind}: ${error instanceof Error ? error.message : String(error)}`);
     }

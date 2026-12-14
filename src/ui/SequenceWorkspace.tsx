@@ -167,6 +167,7 @@ export const SequenceWorkspace = forwardRef<DiagramWorkspaceHandle, SequenceWork
       ref,
       () => ({
         importJsonText,
+        markProjectSaved() { setIsDirty(false); },
         exportProjectSnapshot() {
           if (!editorRef.current) throw new Error('No Sequence diagram is open.');
           return JSON.parse(serializeLayout(editorRef.current.getModel()));

@@ -8,6 +8,7 @@ export interface ActivityEditorOptions {
 }
 
 export interface ActivityEditorInstance {
+  markProjectSaved?: () => void;
   exportProjectSnapshot: () => Record<string, unknown>;
   prepareProjectSnapshot: (snapshot: Record<string, unknown>) => () => void;
   render: () => void;

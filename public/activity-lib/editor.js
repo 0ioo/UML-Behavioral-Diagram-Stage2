@@ -1214,6 +1214,7 @@ window.mountActivityEditor = function mountActivityEditor(rootEl, options) {
     render,
     fit,
     importJsonText,
+    markProjectSaved() { state.dirty = false; updateStatus(); },
     exportProjectSnapshot() {
       if (HU.active()) throw new Error('Accept or reject the current Activity hierarchy edit before saving.');
       if (!state.doc) throw new Error('No Activity diagram is open.');

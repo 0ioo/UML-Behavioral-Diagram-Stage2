@@ -74,6 +74,7 @@ export const ActivityWorkspace = forwardRef<DiagramWorkspaceHandle, ActivityWork
             pendingImportRef.current = { text, filename };
           }
         },
+        markProjectSaved() { instanceRef.current?.markProjectSaved?.(); },
         exportProjectSnapshot() {
           if (!instanceRef.current) throw new Error('The Activity editor is still loading or could not start.');
           return instanceRef.current.exportProjectSnapshot();

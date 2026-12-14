@@ -5,7 +5,7 @@ import { readBehavior } from './behavior';
 import { flowDocument } from './flowDocuments';
 import { sequenceDocument } from './sequenceDocument';
 
-export type ConvertibleDiagramKind = Exclude<DiagramKind, 'block-definition'>;
+export type ConvertibleDiagramKind = Exclude<DiagramKind, 'block-definition' | 'interaction-overview'>;
 const types: Record<ConvertibleDiagramKind, DiagramType> = { 'state-machine': 'SMD', sequence: 'SD', activity: 'AD' };
 
 export function isConvertible(kind: DiagramKind): kind is ConvertibleDiagramKind {

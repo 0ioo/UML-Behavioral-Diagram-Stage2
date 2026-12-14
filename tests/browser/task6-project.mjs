@@ -54,6 +54,12 @@ try {
   await open('legacy-activity.json', activity);
   await notice('legacy-activity');
 
+  const bdd = { format: 'block-definition-diagram', version: 1, blocks: [{ id: 'b1', name: 'Task6 Block', x: 120, y: 100, values: '' }], relationships: [] };
+  const iod = { format: 'interaction-overview-diagram', version: 1, nodes: [{ id: 'i1', kind: 'Initial', x: 100, y: 100, label: '' }], flows: [] };
+  await open('legacy-bdd.json', bdd);
+  await notice('legacy-bdd');
+  await open('legacy-iod.json', iod);
+  await notice('legacy-iod');
   await tab('State Machine Diagram').click();
   const beforeDrag = await saveDiagram();
   const target = workspace.locator('.node[data-kind="state"] .surface').first();
@@ -73,6 +79,8 @@ try {
   assert.deepEqual(project.diagrams['state-machine'].metadata.referenceDefinitions, definitions);
   assert.notEqual(project.diagrams.sequence.diagramId, initial.diagrams.sequence.diagramId);
   assert.equal(project.activeDiagram, 'activity');
+  assert.deepEqual(project.diagrams['block-definition'], bdd);
+  assert.deepEqual(project.diagrams['interaction-overview'], iod);
 
   // Clearing browser storage verifies that reference definitions travel with the project file.
   await page.evaluate(() => localStorage.clear());
@@ -100,7 +108,7 @@ try {
   await open('cancelled.project.json', initial);
   assert.deepEqual(withoutTimestamp(await saveProject()), withoutTimestamp(project));
   assert.deepEqual(errors, []);
-  console.log('PASS Task 6: three legacy formats, dragged layout, project round trip, reference registry, and malformed/cancelled opening.');
+  console.log('PASS Task 6: five diagram formats, dragged layout, project round trip, reference registry, and malformed/cancelled opening.');
 } finally {
   try {
     await browser?.close();

@@ -8,6 +8,7 @@ import {
 } from './shared/diagramContract';
 import { downloadFile } from './shared/download';
 import { isProjectFile, isProjectKind, prepareProject, serializeProject } from './shared/projectDocument';
+import { InteractionOverviewWorkspace } from './ui/InteractionOverviewWorkspace';
 import { ActivityWorkspace } from './ui/ActivityWorkspace';
 import { BlockDefinitionWorkspace } from './ui/BlockDefinitionWorkspace';
 import { FileButton } from './ui/FileButton';
@@ -18,6 +19,7 @@ const TABS: Array<{ id: DiagramKind; label: string; subtitle: string }> = [
   { id: 'state-machine', label: 'State Machine Diagram', subtitle: '狀態機圖' },
   { id: 'sequence', label: 'Sequence Diagram', subtitle: '循序圖' },
   { id: 'activity', label: 'Activity Diagram', subtitle: '活動圖' },
+  { id: 'interaction-overview', label: 'Interaction Overview Diagram', subtitle: 'IOD' },
   { id: 'block-definition', label: 'Block Definition Diagram', subtitle: 'BDD' },
 ];
 
@@ -25,6 +27,7 @@ const KIND_LABELS: Record<DiagramKind, string> = {
   'state-machine': 'State Machine Diagram',
   sequence: 'Sequence Diagram',
   activity: 'Activity Diagram',
+  'interaction-overview': 'Interaction Overview Diagram',
   'block-definition': 'Block Definition Diagram',
 };
 
@@ -42,8 +45,9 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
   const smRef = useRef<DiagramWorkspaceHandle>(null);
   const seqRef = useRef<DiagramWorkspaceHandle>(null);
   const actRef = useRef<DiagramWorkspaceHandle>(null);
+  const iodRef = useRef<DiagramWorkspaceHandle>(null);
   const bddRef = useRef<DiagramWorkspaceHandle>(null);
-  const workspaces = { 'state-machine': smRef, sequence: seqRef, activity: actRef, 'block-definition': bddRef };
+  const workspaces = { 'state-machine': smRef, sequence: seqRef, activity: actRef, 'interaction-overview': iodRef, 'block-definition': bddRef };
 
   useEffect(() => {
     if (!preview) return;
@@ -94,17 +98,19 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
   };
 
   const getProjectWorkspaces = () => {
-    if (!smRef.current || !seqRef.current || !actRef.current) {
+    if (!smRef.current || !seqRef.current || !actRef.current || !bddRef.current || !iodRef.current) {
       throw new Error('One or more diagram editors are unavailable.');
     }
-    return { 'state-machine': smRef.current, sequence: seqRef.current, activity: actRef.current };
+    return { 'state-machine': smRef.current, sequence: seqRef.current, activity: actRef.current, 'block-definition': bddRef.current, 'interaction-overview': iodRef.current };
   };
 
   const handleSaveProject = () => {
     try {
       const activeDiagram = isProjectKind(activeTab) ? activeTab : 'state-machine';
-      const project = serializeProject(getProjectWorkspaces(), activeDiagram);
+      const editors = getProjectWorkspaces();
+      const project = serializeProject(editors, activeDiagram);
       downloadFile(projectFilename, project, 'application/json');
+      Object.values(editors).forEach(editor => editor.markProjectSaved?.());
       showNotice(`Saved project "${projectFilename}".`);
     } catch (error) {
       showNotice(error instanceof Error ? error.message : String(error), true);
@@ -126,7 +132,7 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
 
       if (isProjectFile(parsed)) {
         const prepared = prepareProject(parsed, getProjectWorkspaces());
-        if (!window.confirm('Open this project and replace the current State Machine, Sequence, and Activity diagrams?')) return;
+        if (!window.confirm('Open this project and replace the current diagrams included in the project?')) return;
         prepared.restore();
         setActiveTab(prepared.activeDiagram);
         setProjectFilename(file.name);
@@ -138,7 +144,7 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
       }
       const kind = detectDiagramKind(parsed);
       if (!kind) {
-        showNotice(`無法自動辨識「${file.name}」所屬圖表類型（State Machine / Sequence / Activity / BDD）。`, true);
+        showNotice(`無法自動辨識「${file.name}」所屬圖表類型（State Machine / Sequence / Activity / BDD / IOD）。`, true);
         return;
       }
 
@@ -147,9 +153,11 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
       setConversionError(null);
       setPreviewLink(null);
       const targetRef = workspaces[kind];
-      requestAnimationFrame(() => {
-        if (request === openFileSequence.current) targetRef.current?.importJsonText(text, file.name);
-      });
+      await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+      if (request !== openFileSequence.current) return;
+      if (!targetRef.current) throw new Error('工作區尚未就緒');
+      await targetRef.current.importJsonText(text, file.name);
+      if (request !== openFileSequence.current) return;
       showNotice(kind === 'state-machine'
         ? `Smart Open 已辨識「${file.name}」為 ${KIND_LABELS[kind]}。`
         : `Smart Open 已辨識為 ${KIND_LABELS[kind]} 並開啟「${file.name}」。`);
@@ -223,7 +231,7 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
           <FileButton
             label="Open File (Smart)"
             className="btn-smart-open"
-            title="Open a project or import a State Machine, Sequence, Activity, or BDD JSON file."
+            title="Open a project or import State Machine / Sequence / Activity / BDD / IOD JSON."
             onFile={handleSmartOpen}
           />
         </div>
@@ -265,6 +273,7 @@ export function App({ preview = null }: { preview?: DiagramConversion | null } =
       <div className="workspace-slot" hidden={activeTab !== 'activity'}>
         <ActivityWorkspace ref={actRef} isActive={activeTab === 'activity'} />
       </div>
+      <div className="workspace-slot" hidden={activeTab !== 'interaction-overview'}><InteractionOverviewWorkspace ref={iodRef} isActive={activeTab === 'interaction-overview'} /></div>
       <div className="workspace-slot" hidden={activeTab !== 'block-definition'}>
         <BlockDefinitionWorkspace ref={bddRef} isActive={activeTab === 'block-definition'} />
       </div>
